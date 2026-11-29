@@ -371,19 +371,17 @@ Material de estudo, não é recomendação de investimento.`;
     L.push("", "💰 Dividendos e JCP das suas ações — próximos 30 dias");
     if (meus.length) L.push(...meus);
     else L.push(seg.size ? "Nenhum pagamento anunciado para as ações que você segue." : "Você ainda não segue nenhuma ação. Ex.: /seguir BBAS3");
-    // maiores pagamentos anunciados do mercado (em % do preço), só ações
-    const mercado = [];
-    for (const [t, lista] of Object.entries(pv.itens || {})) {
-      if (seg.has(t) || !preco[t]) continue;
-      const soma = {};
-      for (const [dc, pg, v] of lista) if (pg && pg >= hoje && pg <= fim) { const k = pg; (soma[k] ||= { pg, dc, v: 0 }); soma[k].v += v; soma[k].dc = soma[k].dc > dc ? soma[k].dc : dc; }
-      for (const x of Object.values(soma)) mercado.push({ t, ...x, y: x.v / preco[t] });
-    }
-    mercado.sort((a, b) => (b.dc >= hoje) - (a.dc >= hoje) || b.y - a.y);   // primeiro os que ainda dá para receber
-    if (mercado.length) {
-      L.push("", "🏆 Maiores pagamentos do mercado — próximos 30 dias (em % do preço)");
-      for (const x of mercado.slice(0, 8)) L.push(`${dt(x.pg)} ${x.t}: R$ ${nf(x.v, x.v < 0.1 ? 4 : 2)} (${nf(x.y * 100, 1)}%) · ${x.dc >= hoje ? `ainda dá: data com ${dt(x.dc)}` : `data com já passou (${dt(x.dc)})`}`);
-      L.push("", "Data com = último dia para ter a ação e receber. Valores por ação, antes do IR do JCP.");
+    // próximas datas ex do mercado (Yahoo): é o que ainda dá tempo de receber
+    const prox = (dados.acoes || []).filter(a => a.exd && a.exd > hoje && a.exd <= fim).sort((a, b) => a.exd.localeCompare(b.exd) || (b.exv || 0) / b.preco - (a.exv || 0) / a.preco);
+    L.push("", "📅 Próximas datas para ter direito a dividendos (30 dias)");
+    if (!prox.length) L.push("Ainda sem datas anunciadas. Elas aparecem conforme as empresas anunciam (coleta toda noite em dias úteis).");
+    else {
+      for (const a of prox.slice(0, 15)) {
+        const v = a.exv ? ` · R$ ${nf(a.exv, a.exv < 0.1 ? 4 : 2)} (${nf(a.exv / a.preco * 100, a.exv / a.preco < 0.001 ? 2 : 1)}% do preço)` : "";
+        L.push(`${seg.has(a.t) ? "⭐" : "•"} ${a.t}: fica "ex" em ${dt(a.exd)}${v}`);
+      }
+      if (prox.length > 15) L.push(`… e mais ${prox.length - 15}.`);
+      L.push("", "Para receber, é preciso ter a ação no fechamento do pregão anterior à data \"ex\" (a data com). Fonte das datas: Yahoo Finance; confira o aviso da empresa com /comunicados.");
     }
     return L;
   }

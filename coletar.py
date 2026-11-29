@@ -159,7 +159,23 @@ def montar_acao(base: dict, info: dict) -> dict | None:
         "volm": num(info.get("averageVolume")),
         "vol10": num(info.get("averageDailyVolume10Day")) or num(info.get("averageVolume10days")),
         **data_balanco(info),
+        **proximo_provento(info),
     }
+
+
+def proximo_provento(info: dict) -> dict:
+    """Próxima data ex anunciada (Yahoo): quem tiver a ação no pregão anterior recebe. A B3 só lista depois da data com."""
+    ts = num(info.get("exDividendDate"))
+    if not ts:
+        return {}
+    d = datetime.fromtimestamp(ts, timezone.utc).date()
+    if d <= datetime.now(FUSO_BR).date():
+        return {}
+    out = {"exd": d.isoformat()}
+    ld, lv = num(info.get("lastDividendDate")), num(info.get("lastDividendValue"))
+    if ld and lv and datetime.fromtimestamp(ld, timezone.utc).date() == d:
+        out["exv"] = lv
+    return out
 
 
 def data_balanco(info: dict) -> dict:
