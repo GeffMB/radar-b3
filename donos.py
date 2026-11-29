@@ -100,8 +100,11 @@ def ler_cda(mes: str, tickers: set) -> tuple[list, dict]:
         for r in csv.DictReader(io.TextIOWrapper(z.open(nm), encoding="latin-1"), delimiter=";"):
             pl[r.get("CNPJ_FUNDO_CLASSE") or r.get("CNPJ_FUNDO")] = num(r.get("VL_PATRIM_LIQ"))
     out = []
-    for nm in [n for n in nomes if "BLC_4" in n]:
+    # BLC_4 = ações dos fundos comuns; cda_fie = fundos de índice (ETFs) e outros, com o patrimônio na própria linha
+    for nm in [n for n in nomes if "BLC_4" in n or re.match(r"cda_fie_\d{6}\.csv$", n)]:
         for r in csv.DictReader(io.TextIOWrapper(z.open(nm), encoding="latin-1"), delimiter=";"):
+            if r.get("VL_PATRIM_LIQ"):
+                pl.setdefault(r.get("CNPJ_FUNDO_CLASSE") or r.get("CNPJ_FUNDO"), num(r.get("VL_PATRIM_LIQ")))
             t = (r.get("CD_ATIVO") or "").strip().upper()
             if t not in tickers or re.search(r"deb[eê]nt", (r.get("TP_APLIC") or "") + (r.get("TP_ATIVO") or ""), re.I):
                 continue
@@ -116,7 +119,7 @@ def coletar_donos(acoes: list[dict], hoje: date, agora, forcar=False) -> None:
     PASTA.mkdir(parents=True, exist_ok=True)
     arq_res = PASTA / "_resumo.json"
     antigo = json.loads(arq_res.read_text(encoding="utf-8")) if arq_res.exists() else {}
-    meses = meses_cda()
+    meses = meses_cda()[-7:]
     recente = antigo.get("gerado") and (hoje - date.fromisoformat(antigo["gerado"][:10])).days < 7
     if not forcar and recente:
         log.info("Donos: atualizado há menos de 7 dias.")
@@ -137,7 +140,7 @@ def coletar_donos(acoes: list[dict], hoje: date, agora, forcar=False) -> None:
     # fundos: a CVM vai completando os meses recentes aos poucos (fundos entregam atrasado ou escondem até 90 dias);
     # por isso usa o mês mais recente que já está "cheio" (≥ 90% dos fundos do mês mais completo)
     lidos = {}
-    for m in meses[-6:]:
+    for m in meses:
         try:
             lidos[m] = ler_cda(m, tickers)
         except Exception as e:
@@ -145,7 +148,8 @@ def coletar_donos(acoes: list[dict], hoje: date, agora, forcar=False) -> None:
     nf = {m: len(v[1]) for m, v in lidos.items()}
     npos = {m: len(v[0]) for m, v in lidos.items()}
     log.info("   CDA fundos por mês: %s · posições: %s", nf, npos)
-    cheios = [m for m in sorted(lidos) if nf[m] >= 0.9 * max(nf.values()) and npos[m] >= 0.85 * max(npos.values())]
+    # meses recentes têm boa parte das carteiras escondida (confidencial por até alguns meses)
+    cheios = [m for m in sorted(lidos) if npos[m] >= 0.7 * max(npos.values())]
     if not cheios:
         raise RuntimeError("carteira dos fundos indisponível")
     ult = cheios[-1]
@@ -159,6 +163,18 @@ def coletar_donos(acoes: list[dict], hoje: date, agora, forcar=False) -> None:
         for t, (q, n) in soma.items():
             tendencia[t][m] = [round(q), n]
     detalhe, pl = lidos[ult]
+    parciais = [m for m in sorted(lidos) if m > ult]
+    recentes = defaultdict(list)        # ticker -> [[mes, fundos que mostraram, saldo R$, compraram, venderam]]
+    for m in parciais:
+        agg = defaultdict(lambda: [0, 0.0, 0, 0])
+        for l in lidos[m][0]:
+            a = agg[l["t"]]
+            a[0] += 1 if l["q"] > 0 else 0
+            a[1] += (l["vc"] or 0) - (l["vv"] or 0)
+            a[2] += 1 if l["qc"] > l["qv"] else 0
+            a[3] += 1 if l["qv"] > l["qc"] else 0
+        for t, a in agg.items():
+            recentes[t].append([m, a[0], round(a[1]), a[2], a[3]])
     if not detalhe:
         raise RuntimeError("carteira dos fundos indisponível")
     por_t = defaultdict(list)
@@ -180,7 +196,7 @@ def coletar_donos(acoes: list[dict], hoje: date, agora, forcar=False) -> None:
         info = {"mes": ult, "n": sum(1 for l in L if l["q"] > 0), "q": round(sum(l["q"] for l in L)), "vl": round(sum(l["vl"] for l in L)),
                 "aumentaram": len(comp), "reduziram": len(vend), "vliq": round(vliq),
                 "maiores": [item(l) for l in maiores[:12]], "compraram": [item(l) for l in comp[:8]], "venderam": [item(l) for l in vend[:8]],
-                "tendencia": [[m, *tendencia[t][m]] for m in sorted(tendencia[t])]}
+                "tendencia": [[m, *tendencia[t][m]] for m in sorted(tendencia[t])], "recentes": recentes.get(t, [])}
         por_raiz[t[:4]][t] = info
         resumo.append({"t": t, "vliq": round(vliq), "n": info["n"], "aumentaram": len(comp), "reduziram": len(vend), "vl": info["vl"]})
     for r in raizes:
@@ -191,6 +207,6 @@ def coletar_donos(acoes: list[dict], hoje: date, agora, forcar=False) -> None:
         salvar_json(PASTA / f"{r}.json", d)
         escritos += 1
     resumo.sort(key=lambda x: -x["vliq"])
-    salvar_json(arq_res, {"gerado": agora.isoformat(timespec="minutes"), "mes": ult, "meses": ultimos, "parciais": [m for m in sorted(lidos) if m > ult],
+    salvar_json(arq_res, {"gerado": agora.isoformat(timespec="minutes"), "mes": ult, "meses": ultimos, "parciais": parciais,
                           "fonte": "CVM – Formulário de Referência e composição da carteira dos fundos", "itens": resumo})
     log.info("Donos: %d empresas, fundos de %s (%d ações com fundos).", escritos, ult, len(resumo))

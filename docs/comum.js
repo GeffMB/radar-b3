@@ -126,8 +126,9 @@
           <div><span class="label">Valor nos fundos</span><b>${din(F.vl)}</b>${pTot != null ? `<small>${n1.format(pTot)}% de todas as ações</small>` : ""}</div>
           <div><span class="label">No mês</span><b class="${F.vliq >= 0 ? "pos" : "neg"}">${F.vliq > 0 ? "+" : ""}${din(F.vliq)}</b><small>${n0.format(F.aumentaram)} compraram · ${n0.format(F.reduziram)} venderam</small></div></div>
         ${tend ? `<p class="small">Tendência: ${tend}</p>` : ""}
+        ${F.recentes?.length ? `<p class="small"><b>Meses mais novos</b> (parciais: muitos fundos ainda escondem a carteira): ${F.recentes.map(([m, n, v, c, vd]) => `${mes(m)}: <span class="${v >= 0 ? "pos" : "neg"}">${v > 0 ? "+" : ""}${din(v)}</span> entre ${n0.format(n)} fundos que já mostraram (${n0.format(c)} compraram, ${n0.format(vd)} venderam)`).join(" · ")}</p>` : ""}
         <div class="dn-cols"><div><h4>Maiores posições</h4>${lista(F.maiores?.slice(0, 8), "vl")}</div><div><h4>🟢 Mais compraram no mês</h4>${lista(F.compraram?.slice(0, 6), "vliq")}</div><div><h4>🔴 Mais venderam no mês</h4>${lista(F.venderam?.slice(0, 6), "vliq")}</div></div>
-        <p class="small">Fonte: CVM (carteira mensal dos fundos). Os fundos podem esconder parte da carteira por até 90 dias, e fundos estrangeiros não entram aqui (só aparecem nos grandes acionistas, se tiverem 5% ou mais).</p>`;
+        <p class="small">Fonte: CVM (carteira mensal dos fundos, incluindo ETFs). Uso o mês mais recente em que a maioria dos fundos já mostrou a carteira, porque eles podem escondê-la por alguns meses. Fundos estrangeiros não entram aqui (só aparecem nos grandes acionistas, se tiverem 5% ou mais).</p>`;
     }
     el.innerHTML = h; el.hidden = false;
   }
