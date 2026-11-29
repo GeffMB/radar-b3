@@ -67,6 +67,8 @@ jobs:
             {"command":"seguir","description":"Seguir ações (proventos e Barsi)"},
             {"command":"seguindo","description":"Painel das ações que você segue"},
             {"command":"noticias","description":"Últimas notícias (ex.: /noticias BBAS3)"},
+            {"command":"comunicados","description":"Fatos relevantes e próximo balanço (ex.: /comunicados BBAS3)"},
+            {"command":"movimentos","description":"Controlador e diretores comprando ou vendendo (ex.: /movimentos BBAS3)"},
             {"command":"variacao","description":"Aviso de variação forte (ex.: /variacao 5)"},
             {"command":"ligar","description":"Código para os avisos do site virem aqui"},
             {"command":"convidar","description":"Convidar outra pessoa para usar o bot"},
