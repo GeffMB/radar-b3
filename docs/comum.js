@@ -100,7 +100,8 @@
     const pc = v => v == null ? "–" : n1.format(v) + "%";
     const MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"], mes = m => `${MES[+m.slice(4, 6) - 1]}/${m.slice(2, 4)}`;
     const titulo = n => e(n).toLowerCase().replace(/(^|[\s(\/-])(\p{L})/gu, (x, a, b) => a + b.toUpperCase()).replace(/\b(Fif|Fic|Fi|Fia|Ii|Iii|Iv|Bdr|Etf|Ltda|S\.a\.|Sa|Bndes|Bndespar|Btg|Xp|Itau|Bb)\b/g, x => x.toUpperCase());
-    const A = d.acionistas || [], cap = d.capital, ant = d.capital_ant, F = d.fundos?.[ticker] || Object.values(d.fundos || {})[0];
+    const ehOutros = a => /^outros$/i.test(a.n.trim());
+    const A = (d.acionistas || []).filter(a => !(/tesouraria/i.test(a.n) && !(a.tot > 0))).map(a => ehOutros(a) ? { ...a, n: "Demais acionistas (negociadas na bolsa)" , _o: 1 } : a).sort((x, y) => (x._o || 0) - (y._o || 0) || (y.tot || 0) - (x.tot || 0)), cap = d.capital, ant = d.capital_ant, F = d.fundos?.[ticker] || Object.values(d.fundos || {})[0];
     const base = A.find(a => a.q > 0 && a.tot > 0), total = base ? base.q / (base.tot / 100) : null;
     let h = `<div class="ph"><div><h2>👥 Quem é dono</h2><p class="note">Grandes acionistas, quantas pessoas físicas têm a ação e o que os fundos brasileiros fizeram.</p></div></div>`;
     if (A.length) {
@@ -119,13 +120,11 @@
     if (F) {
       const pTot = total ? F.q / total * 100 : null;
       const lista = (L, campo) => L?.length ? `<ul class="dn-lista">${L.map(x => `<li><span>${titulo(x.n)}${x.pl != null && campo === "vl" ? `<small>${n1.format(x.pl)}% do fundo</small>` : ""}</span><b class="${campo === "vliq" ? (x.vliq >= 0 ? "pos" : "neg") : ""}">${campo === "vliq" ? (x.vliq > 0 ? "+" : "") + din(x.vliq) : din(x.vl)}</b></li>`).join("")}</ul>` : '<p class="small">Nenhum.</p>';
-      const tend = (F.tendencia || []).map(([m, q, n]) => `${mes(m)}: ${qtd(q)} ações em ${n0.format(n)} fundos`).join(" → ");
       h += `<h3 class="dn-h">Fundos brasileiros — carteira de ${mes(F.mes)}</h3>
         <div class="dn-tiles">
           <div><span class="label">Fundos com a ação</span><b>${n0.format(F.n)}</b></div>
           <div><span class="label">Valor nos fundos</span><b>${din(F.vl)}</b>${pTot != null ? `<small>${n1.format(pTot)}% de todas as ações</small>` : ""}</div>
           <div><span class="label">No mês</span><b class="${F.vliq >= 0 ? "pos" : "neg"}">${F.vliq > 0 ? "+" : ""}${din(F.vliq)}</b><small>${n0.format(F.aumentaram)} compraram · ${n0.format(F.reduziram)} venderam</small></div></div>
-        ${tend ? `<p class="small">Tendência: ${tend}</p>` : ""}
         ${F.recentes?.length ? `<p class="small"><b>Meses mais novos</b> (parciais: muitos fundos ainda escondem a carteira): ${F.recentes.map(([m, n, v, c, vd]) => `${mes(m)}: <span class="${v >= 0 ? "pos" : "neg"}">${v > 0 ? "+" : ""}${din(v)}</span> entre ${n0.format(n)} fundos que já mostraram (${n0.format(c)} compraram, ${n0.format(vd)} venderam)`).join(" · ")}</p>` : ""}
         <div class="dn-cols"><div><h4>Maiores posições</h4>${lista(F.maiores?.slice(0, 8), "vl")}</div><div><h4>🟢 Mais compraram no mês</h4>${lista(F.compraram?.slice(0, 6), "vliq")}</div><div><h4>🔴 Mais venderam no mês</h4>${lista(F.venderam?.slice(0, 6), "vliq")}</div></div>
         <p class="small">Fonte: CVM (carteira mensal dos fundos, incluindo ETFs). Uso o mês mais recente em que a maioria dos fundos já mostrou a carteira, porque eles podem escondê-la por alguns meses. Fundos estrangeiros não entram aqui (só aparecem nos grandes acionistas, se tiverem 5% ou mais).</p>`;
