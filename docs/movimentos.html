@@ -59,6 +59,7 @@
   </section>
   <div id="conteudo" style="display:grid;gap:18px">
     <section class="panel" id="foco" aria-labelledby="t-foco" hidden></section>
+    <section class="panel" id="foco-donos" hidden></section>
     <div class="mv-grid">
       <section class="panel" aria-labelledby="t-liq"><div class="ph"><div><h2 id="t-liq">🐋 Mercado todo: donos e diretores comprando</h2><p class="note" id="n-liq"></p></div></div><ul class="mv-lista" id="compram"></ul></section>
       <section class="panel" aria-labelledby="t-liq2"><div class="ph"><div><h2 id="t-liq2">📤 Mercado todo: donos e diretores vendendo</h2><p class="note">Saldo de compras menos vendas feitas pelo controlador, diretores e conselheiros com o próprio dinheiro. Não é recompra.</p></div></div><ul class="mv-lista" id="vendem"></ul></section>
@@ -66,6 +67,10 @@
     <div class="mv-grid">
       <section class="panel" aria-labelledby="t-part"><div class="ph"><div><h2 id="t-part">📢 Participações relevantes (5% ou mais)</h2><p class="note">Um investidor passou de 5%, 10%, 15%… de uma empresa, para cima ou para baixo. Últimos 45 dias.</p></div></div><ul class="mv-lista" id="part"></ul><button type="button" class="btn" id="b-part" hidden>Ver mais</button></section>
       <section class="panel" aria-labelledby="t-vol"><div class="ph"><div><h2 id="t-vol">📊 Volume fora do normal</h2><p class="note" id="n-vol">Ações que negociaram pelo menos 2 vezes a média de 3 meses no último pregão.</p></div></div><ul class="mv-lista" id="vol"></ul></section>
+    </div>
+    <div class="mv-grid">
+      <section class="panel" aria-labelledby="t-fc"><div class="ph"><div><h2 id="t-fc">🏦 Fundos: mais comprados no mês</h2><p class="note" id="n-fc"></p></div></div><ul class="mv-lista" id="fcomp"></ul></section>
+      <section class="panel" aria-labelledby="t-fv"><div class="ph"><div><h2 id="t-fv">🏦 Fundos: mais vendidos no mês</h2><p class="note">Saldo de compras menos vendas dos fundos brasileiros na ação.</p></div></div><ul class="mv-lista" id="fvend"></ul></section>
     </div>
     <section class="panel" aria-labelledby="t-tab">
       <div class="ph"><div><h2 id="t-tab">Todas as compras e vendas informadas à CVM</h2><p class="note">Cada empresa informa até o 10º dia do mês seguinte o que controladores, diretores e conselheiros compraram e venderam em bolsa.</p></div></div>

@@ -69,6 +69,7 @@ async function main(){
   render(a, det, pares, dados);
   desenharComunicados(a, com, bal);
   desenharMovimentos(a, mov, com);
+  if ($("donos")) R.desenharDonos($("donos"), a.t);
 }
 
 // Movimentos grandes: controladores e diretores (CVM), participações de 5% (B3) e volume do dia
@@ -175,7 +176,8 @@ function render(a, det, pares, dados){
   <section class="panel" id="placar" aria-labelledby="t-placar"></section>
   <section class="panel bz" id="bz" aria-labelledby="t-bz"></section>
   <section class="panel" id="com" aria-labelledby="t-com"></section>
-  <section class="panel" id="mov" aria-labelledby="t-mov"></section>`;
+  <section class="panel" id="mov" aria-labelledby="t-mov"></section>
+  <section class="panel" id="donos" hidden></section>`;
 
   if (!det) {
     html += `<div class="msg">O histórico de cotação e proventos de ${a.t} ainda não foi coletado. Ele aparece depois da próxima coleta diária.</div>`;

@@ -281,3 +281,16 @@ footer.site p{margin:0;max-width:95ch}
 @media (max-width:560px){.com-lista li{grid-template-columns:1fr;gap:0}.com-lista li>span[aria-hidden]{display:none}}
 .mv-vol{margin:0;font-size:15px}
 .mv-acao{--tmin:520px}
+/* quem é dono */
+.dn-h{font-size:15px;margin:10px 0 0}
+.dn-tab{--tmin:520px}
+.dn-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.dn-tiles>div{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:2px}
+.dn-tiles b{font-size:20px;font-family:var(--font-num)}
+.dn-tiles small{color:var(--muted);font-size:12px}
+.dn-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.dn-cols h4{margin:0 0 4px;font-size:14px}
+.dn-lista{list-style:none;margin:0;padding:0}
+.dn-lista li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.dn-lista li small{display:block;color:var(--muted);font-size:12px}
+.dn-lista b{white-space:nowrap;font-family:var(--font-num)}

@@ -89,6 +89,48 @@
   const linkAtivo = (classe, t) => classe === "acoes" ? `acao.html?t=${encodeURIComponent(t)}` : `ativo.html?c=${classe}&t=${encodeURIComponent(t)}`;
 
   let MENU = null, BUSCA = null;
+  // Quem é dono: grandes acionistas, perfil (pessoas físicas, fundos…) e posições dos fundos brasileiros
+  async function desenharDonos(el, ticker) {
+    const raiz = ticker.slice(0, 4), d = await carregar(`mercado/donos/${raiz}.json`);
+    if (!d) { el.remove(); return; }
+    const e = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const n0 = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 }), n1 = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    const din = v => { const a = Math.abs(v), s = v < 0 ? "−" : ""; return a >= 1e9 ? `${s}R$ ${n1.format(a / 1e9)} bi` : a >= 999.5e3 ? `${s}R$ ${n1.format(a / 1e6)} mi` : a >= 1e3 ? `${s}R$ ${n0.format(a / 1e3)} mil` : `${s}R$ ${n0.format(a)}`; };
+    const qtd = v => v >= 1e9 ? n1.format(v / 1e9) + " bi" : v >= 1e6 ? n1.format(v / 1e6) + " mi" : n0.format(v);
+    const pc = v => v == null ? "–" : n1.format(v) + "%";
+    const MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"], mes = m => `${MES[+m.slice(4, 6) - 1]}/${m.slice(2, 4)}`;
+    const titulo = n => e(n).toLowerCase().replace(/(^|[\s(\/-])(\p{L})/gu, (x, a, b) => a + b.toUpperCase()).replace(/\b(Fif|Fic|Fi|Fia|Ii|Iii|Iv|Bdr|Etf|Ltda|S\.a\.|Sa|Bndes|Bndespar|Btg|Xp|Itau|Bb)\b/g, x => x.toUpperCase());
+    const A = d.acionistas || [], cap = d.capital, ant = d.capital_ant, F = d.fundos?.[ticker] || Object.values(d.fundos || {})[0];
+    const base = A.find(a => a.q > 0 && a.tot > 0), total = base ? base.q / (base.tot / 100) : null;
+    let h = `<div class="ph"><div><h2>👥 Quem é dono</h2><p class="note">Grandes acionistas, quantas pessoas físicas têm a ação e o que os fundos brasileiros fizeram.</p></div></div>`;
+    if (A.length) {
+      h += `<h3 class="dn-h">Grandes acionistas</h3><div class="tablebox"><table class="ctab dn-tab"><thead><tr><th>Acionista</th><th>ON</th><th>PN</th><th>Total</th></tr></thead><tbody>
+        ${A.slice(0, 12).map(a => `<tr><td style="text-align:left">${titulo(a.n)}${a.ctrl ? ' <span class="tag good">controlador</span>' : ""}${a.ext ? ' <span class="tag">exterior</span>' : ""}</td><td>${pc(a.on)}</td><td>${pc(a.pn)}</td><td><b>${pc(a.tot)}</b></td></tr>`).join("")}
+        </tbody></table></div><p class="small">Quem tem 5% ou mais, informado pela empresa à CVM${A[0]?.alt ? ` (última alteração em ${A.map(a => a.alt).filter(Boolean).sort().pop().split("-").reverse().join("/")})` : ""}. Mudanças depois disso aparecem nos avisos de participação relevante.</p>`;
+    }
+    if (cap) {
+      const varPF = ant?.pf && cap.pf && ant.ref !== cap.ref ? (cap.pf / ant.pf - 1) * 100 : null;
+      h += `<h3 class="dn-h">Perfil dos acionistas</h3><div class="dn-tiles">
+        <div><span class="label">Pessoas físicas</span><b>${cap.pf != null ? n0.format(cap.pf) : "–"}</b>${varPF != null ? `<small class="${varPF >= 0 ? "pos" : "neg"}">${varPF >= 0 ? "+" : ""}${n1.format(varPF)}% no ano</small>` : ""}</div>
+        <div><span class="label">Empresas</span><b>${cap.pj != null ? n0.format(cap.pj) : "–"}</b></div>
+        <div><span class="label">Institucionais</span><b>${cap.inst != null ? n0.format(cap.inst) : "–"}</b><small>fundos, previdência…</small></div>
+        <div><span class="label">Ações livres no mercado</span><b>${pc(cap.free)}</b><small>o resto está com donos e tesouraria</small></div></div>`;
+    }
+    if (F) {
+      const pTot = total ? F.q / total * 100 : null;
+      const lista = (L, campo) => L?.length ? `<ul class="dn-lista">${L.map(x => `<li><span>${titulo(x.n)}${x.pl != null && campo === "vl" ? `<small>${n1.format(x.pl)}% do fundo</small>` : ""}</span><b class="${campo === "vliq" ? (x.vliq >= 0 ? "pos" : "neg") : ""}">${campo === "vliq" ? (x.vliq > 0 ? "+" : "") + din(x.vliq) : din(x.vl)}</b></li>`).join("")}</ul>` : '<p class="small">Nenhum.</p>';
+      const tend = (F.tendencia || []).map(([m, q, n]) => `${mes(m)}: ${qtd(q)} ações em ${n0.format(n)} fundos`).join(" → ");
+      h += `<h3 class="dn-h">Fundos brasileiros — carteira de ${mes(F.mes)}</h3>
+        <div class="dn-tiles">
+          <div><span class="label">Fundos com a ação</span><b>${n0.format(F.n)}</b></div>
+          <div><span class="label">Valor nos fundos</span><b>${din(F.vl)}</b>${pTot != null ? `<small>${n1.format(pTot)}% de todas as ações</small>` : ""}</div>
+          <div><span class="label">No mês</span><b class="${F.vliq >= 0 ? "pos" : "neg"}">${F.vliq > 0 ? "+" : ""}${din(F.vliq)}</b><small>${n0.format(F.aumentaram)} compraram · ${n0.format(F.reduziram)} venderam</small></div></div>
+        ${tend ? `<p class="small">Tendência: ${tend}</p>` : ""}
+        <div class="dn-cols"><div><h4>Maiores posições</h4>${lista(F.maiores?.slice(0, 8), "vl")}</div><div><h4>🟢 Mais compraram no mês</h4>${lista(F.compraram?.slice(0, 6), "vliq")}</div><div><h4>🔴 Mais venderam no mês</h4>${lista(F.venderam?.slice(0, 6), "vliq")}</div></div>
+        <p class="small">Fonte: CVM (carteira mensal dos fundos). Os fundos podem esconder parte da carteira por até 90 dias, e fundos estrangeiros não entram aqui (só aparecem nos grandes acionistas, se tiverem 5% ou mais).</p>`;
+    }
+    el.innerHTML = h; el.hidden = false;
+  }
   const fonteBalanco = f => f === "Yahoo" ? "data divulgada (Yahoo Finance)" : f === "Yahoo (estimada)" ? "estimativa do Yahoo Finance"
     : f === "prazo da CVM" ? "estimativa pelo prazo da CVM" : "estimativa pela data do ano passado";
   const carregar = (url) => fetch(url, { cache: "no-cache" }).then(r => r.ok ? r.json() : null).catch(() => null);
@@ -497,5 +539,5 @@
     return { teto, desconto, dy5: o.pm5 && o.preco ? o.pm5 / o.preco : null, crit, ok, limiteDiv: limiteDivida(o) };
   }
 
-  window.R = { placar, avisosLista, novoAviso, removerAviso, sincronizarAvisos, janelaAviso, canalNtfy, conferirAvisos, sugerir, procurar, sem, buscaDados, simbolo, cotacoesAgora, aplicarCotacao, aoVivo, rotuloVivo, dyAlvo, definirDyAlvo, barsi, nf, f0, f1, f2, esc, pct, sinal, brl, big, numero, logo, spark, ligarBusca, tickerOk, idOk, icone, CATS, linkAtivo, carregar, fonteBalanco };
+  window.R = { placar, avisosLista, novoAviso, removerAviso, sincronizarAvisos, janelaAviso, canalNtfy, conferirAvisos, sugerir, procurar, sem, buscaDados, simbolo, cotacoesAgora, aplicarCotacao, aoVivo, rotuloVivo, dyAlvo, definirDyAlvo, barsi, nf, f0, f1, f2, esc, pct, sinal, brl, big, numero, logo, spark, ligarBusca, tickerOk, idOk, icone, CATS, linkAtivo, carregar, fonteBalanco, desenharDonos };
 })();

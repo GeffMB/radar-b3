@@ -23,6 +23,7 @@ async function main() {
   }
   MOV = mv?.itens || [];
   desenharFoco(com, acoes);
+  desenharFundos(await R.carregar("mercado/donos/_resumo.json"));
   desenharSaldo();
   desenharParticipacoes(com);
   desenharVolume(acoes, dados);
@@ -44,6 +45,7 @@ function desenharFoco(com, acoes) {
   const a = acoes.find(x => x.t === tk(q)), r = a?.vol > 0 && a?.volm > 0 ? a.vol / a.volm : null;
   const link = x => (com.link || "").replace("{id}", encodeURIComponent(x.id)).replace("{data}", encodeURIComponent(x.d.slice(0, 10)));
   el.hidden = false;
+  R.desenharDonos($("foco-donos"), tk(q));
   el.innerHTML = `<div class="ph"><div><h2 id="t-foco">🐋 ${esc(tk(q))} — ${esc(NOME[q])}</h2><p class="note">Só desta empresa. Mais abaixo estão as listas do mercado todo.</p></div><a class="btn" href="acao.html?t=${encodeURIComponent(tk(q))}">Abrir ${esc(tk(q))}</a></div>
     ${r != null ? `<p style="margin:0">Volume no último pregão: <b>${f1.format(r)}×</b> a média de 3 meses${r >= 2 ? " (fora do normal)" : ""}</p>` : ""}
     ${meses.length ? `<div class="tablebox"><table class="ctab mvtab"><thead><tr><th>Mês</th><th>Quem</th><th>Comprou</th><th>Vendeu</th><th>Saldo</th></tr></thead><tbody>
@@ -70,6 +72,15 @@ function desenharSaldo() {
   const comp = L.filter(x => x.saldo > 0).sort((a, b) => b.saldo - a.saldo).slice(0, 10), vend = L.filter(x => x.saldo < 0).sort((a, b) => a.saldo - b.saldo).slice(0, 10);
   $("compram").innerHTML = comp.length ? comp.map(item).join("") : '<li class="vazio">Ninguém comprou de forma relevante.</li>';
   $("vendem").innerHTML = vend.length ? vend.map(item).join("") : '<li class="vazio">Ninguém vendeu de forma relevante.</li>';
+}
+
+function desenharFundos(res) {
+  if (!res?.itens?.length) { $("fcomp").innerHTML = $("fvend").innerHTML = '<li class="vazio">Sem dados ainda.</li>'; return; }
+  const MES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+  $("n-fc").textContent = `Carteira de ${MES[+res.mes.slice(4) - 1]} de ${res.mes.slice(0, 4)} (a CVM publica com cerca de 1 mês de atraso). Saldo de compras menos vendas dos fundos brasileiros.`;
+  const item = x => `<li><span><a class="tk" href="acao.html?t=${encodeURIComponent(x.t)}">${esc(x.t)}</a> <small>${esc(NOME[x.t.slice(0, 4)] || "")} · ${f0.format(x.aumentaram)} fundos compraram, ${f0.format(x.reduziram)} venderam</small></span><span class="v ${x.vliq >= 0 ? "pos" : "neg"}">${x.vliq > 0 ? "+" : ""}${dinheiro(x.vliq)}</span></li>`;
+  $("fcomp").innerHTML = res.itens.filter(x => x.vliq > 0).slice(0, 10).map(item).join("") || '<li class="vazio">Nenhuma.</li>';
+  $("fvend").innerHTML = res.itens.filter(x => x.vliq < 0).sort((a, b) => a.vliq - b.vliq).slice(0, 10).map(item).join("") || '<li class="vazio">Nenhuma.</li>';
 }
 
 function desenharParticipacoes(com) {
