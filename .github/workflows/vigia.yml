@@ -3,7 +3,12 @@ name: Vigia de falhas
 on:
   schedule:
     - cron: "7,37 * * * *"
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      teste:
+        description: "Mandar uma mensagem de teste para o Telegram"
+        type: boolean
+        default: false
 
 permissions:
   actions: read
@@ -28,6 +33,7 @@ jobs:
               | \"• \(.name) — \(.conclusion) às \(.updated_at[11:16]) UTC\n  \(.html_url)\"" 2>/dev/null || true)
             if [ -n "$linhas" ]; then msg="$msg\n\n${repo#GeffMB/}:\n$linhas"; fi
           done
+          if [ "${{ inputs.teste }}" = "true" ] && [ -z "$msg" ]; then msg="\n\nTeste: o vigia de falhas está funcionando. Nenhuma rotina falhou nos últimos 30 minutos."; fi
           if [ -z "$msg" ]; then echo "Tudo certo."; exit 0; fi
           seg=$(printf 'radar-b3-sistema|%s' "$TG" | sha256sum | cut -c1-48)
           texto=$(printf '⚠️ Falha nas rotinas automáticas%b\n\nSe repetir, me avise que eu verifico.' "$msg")
