@@ -63,9 +63,36 @@ async function main(){
   try { det = await fetch(`acoes/${a.t}.json`,{cache:"no-cache"}).then(r=> r.ok? r.json() : null); } catch(e){}
   const pb3 = await R.carregar("mercado/proventos.json");
   B3PROV = pb3?.itens?.[a.t] || null;
+  const [com, bal] = await Promise.all([R.carregar("mercado/comunicados.json"), R.carregar("mercado/balancos.json")]);
 
   const pares = acoes.filter(x=>x.setor===a.setor);
   render(a, det, pares, dados);
+  desenharComunicados(a, com, bal);
+}
+
+// Comunicados da empresa (Plantão de Notícias da B3) e calendário de balanços
+function desenharComunicados(a, com, bal){
+  const el = $("com"); if (!el) return;
+  const raiz = a.t.slice(0,4), itens = com?.itens?.[raiz] || [], b = bal?.itens?.[raiz];
+  if (!itens.length && !b) { el.remove(); return; }
+  const hoje = new Date().toISOString().slice(0,10);
+  const dt = s => { const [d,h] = s.split(" "); return dataBR(d) + (h ? " " + h : ""); };
+  const dias = d => Math.round((new Date(d+"T12:00") - new Date(hoje+"T12:00")) / 864e5);
+  let bloco = "";
+  if (b) {
+    const n = dias(b.d), quando = n === 0 ? "hoje" : n === 1 ? "amanhã" : n > 1 ? `em ${n} dias` : `há ${-n} ${n===-1?"dia":"dias"}`;
+    bloco = `<div class="bal-prox"><span class="label">Próximo balanço${b.tri ? ` (${esc(b.tri)})` : ""}</span>
+      <b>${dataBR(b.d)}</b> <span class="na">${quando} · ${R.fonteBalanco(b.fonte)}</span>
+      ${b.ultimos?.length ? `<p class="small">Últimos entregues à CVM: ${b.ultimos.map(u => `${esc(u.tri)} em ${dataBR(u.d)}`).join(" · ")}</p>` : ""}</div>`;
+  }
+  const icone = n => n === 3 ? "⚠️" : n === 2 ? "📄" : "·";
+  const link = id => (com?.link || "").replace("{id}", encodeURIComponent(id));
+  el.innerHTML = `<div class="ph"><div><h2 id="t-com">Comunicados e balanços</h2><p class="note">Fatos relevantes, comunicados e avisos que a empresa publicou na B3 nos últimos 45 dias.</p></div></div>
+    ${bloco}
+    ${itens.length ? `<ul class="com-lista">${itens.slice(0,15).map(x => `<li class="n${x.n}"><span class="com-d">${dt(x.d)}</span><span aria-hidden="true">${icone(x.n)}</span>
+      <a href="${link(x.id)}" target="_blank" rel="noopener noreferrer">${esc(x.t)}${x.ref ? ` <span class="na">${esc(x.ref)}</span>` : ""}</a>${x.n === 3 ? ' <span class="tag bad">fato relevante</span>' : ""}</li>`).join("")}</ul>
+      ${itens.length > 15 ? `<p class="small">Mostrando 15 de ${itens.length}.</p>` : ""}` : '<p class="small">Nenhum comunicado nos últimos 45 dias.</p>'}
+    <p class="small">Fonte: Plantão de Notícias da B3 e CVM. O link abre o documento no site da B3.</p>`;
 }
 
 function cardHTML(ind, a, pares){
@@ -120,7 +147,8 @@ function render(a, det, pares, dados){
   ${(a.alertas||[]).length? `<div class="alertas" role="note"><b>Dados para conferir</b><ul>${a.alertas.map(x=>`<li>${esc(x.m)}</li>`).join("")}</ul><span class="small">Os números vêm do Yahoo Finance. Antes de usar, compare com o RI da empresa ou com o balanço na CVM.</span></div>` : ""}
   <div class="cards">${IND.map(i=>cardHTML(i,a,pares)).join("")}</div>
   <section class="panel" id="placar" aria-labelledby="t-placar"></section>
-  <section class="panel bz" id="bz" aria-labelledby="t-bz"></section>`;
+  <section class="panel bz" id="bz" aria-labelledby="t-bz"></section>
+  <section class="panel" id="com" aria-labelledby="t-com"></section>`;
 
   if (!det) {
     html += `<div class="msg">O histórico de cotação e proventos de ${a.t} ainda não foi coletado. Ele aparece depois da próxima coleta diária.</div>`;

@@ -9,6 +9,7 @@ const nf = (v, d = 2) => v == null || !isFinite(v) ? "—" : v.toLocaleString("p
 const R$ = v => v == null || !isFinite(v) ? "—" : (v < 0 ? "−" : "") + "R$ " + nf(Math.abs(v), Math.abs(v) < 1 ? 4 : 2);
 const pct = (v, d = 1) => v == null || !isFinite(v) ? "—" : nf(v * 100, d) + "%";
 const sinal = (v, d = 2) => v == null || !isFinite(v) ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + nf(Math.abs(v * 100), d) + "%";
+const bilhoes = v => (v < 0 ? "−" : "") + "R$ " + (Math.abs(v) >= 1e9 ? nf(Math.abs(v) / 1e9, 1) + " bi" : nf(Math.abs(v) / 1e6, 0) + " mi");
 const dataBR = s => s ? s.slice(0, 10).split("-").reverse().join("/") : "—";
 const sem = x => String(x || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
 const UN_MOEDA = { stocks: "US$ ", commodities: "", indices: "", moedas: "R$ " };
@@ -112,6 +113,40 @@ export async function buscarNoticias(t, nome, classe, dias = 3) {
   return itens;
 }
 // variação da semana: fechamento de agora contra o fechamento anterior ao começo do período (Yahoo, 5 pregões)
+// ---------------------------------------------------------------- comunicados oficiais (Plantão de Notícias da B3)
+const PLANTAO = "https://sistemasweb.b3.com.br/PlantaoNoticias/Noticias/ListarTitulosNoticias?agencia=18";
+export const linkB3 = id => `https://sistemasweb.b3.com.br/PlantaoNoticias/Noticias/Detail?idNoticia=${id}&agencia=18`;
+const RE_MANCHETE = /^(.*?)\s*\(([A-Z0-9]{4})(?:-[A-Z0-9]+)?\)\s*(?:[\d./-]{14,18}\s*)?-\s*(.+)$/;
+const RUIDO_COM = /dados diarios|balancete|informe (mensal|trimestral|anual|de rendimentos)|mapa (consolidado|sintetico|analitico)|boletim de voto|agente fiduciario|agdeb|regulamento|instrumento part|liberacao de negociacao|anuncio (de inicio|encerramento)|agencia de rating|emissores em situacao|perfil do fundo/i;
+const ehBalanco = t => /demonstra|dem\. financ|press-release|\bitr\b|\bdfp\b/i.test(sem(t));
+function nivelCom(tipo) {
+  const t = sem(tipo).toLowerCase();
+  if (t.startsWith("fato relevante")) return 3;
+  return /comunicado|aviso aos|aviso ao mercado|demonstracoes financeiras|dem\. financeiras|press-release|esclarecimento|calendario de eventos|participacao acionaria|relatorio gerencial|recompra|juros sobre|dividendo/.test(t) ? 2 : 1;
+}
+const isoBR = ms => new Date(ms - 3 * 36e5).toISOString().slice(0, 10);
+export async function comunicadosB3(palavra, dias = 2) {
+  const agora = Date.now(), url = `${PLANTAO}&palavra=${encodeURIComponent(palavra || "")}&dataInicial=${isoBR(agora - dias * 864e5)}&dataFinal=${isoBR(agora)}`;
+  const r = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0", Accept: "application/json" }, signal: AbortSignal.timeout(20000) });
+  if (!r.ok) throw new Error("B3 " + r.status);
+  const out = [];
+  for (const x of await r.json()) {
+    const n = x.NwsMsg || {}, m = RE_MANCHETE.exec(String(n.headline || "").trim());
+    if (!m) continue;
+    const resto = m[3].trim(), partes = resto.split(/\s+-\s+(?=\d{2}\/\d{2}\/\d{2,4}|ate\s|ITR|DFP)/);
+    const tipo = partes[0].replace(/\s*-?\s*\d{2}\/\d{2}\/\d{2,4}.*$/, "").trim() || partes[0];
+    if (RUIDO_COM.test(sem(tipo))) continue;
+    out.push({ id: n.id, d: String(n.dateTime || "").slice(0, 16), quando: Date.parse(String(n.dateTime || "").replace(" ", "T") + "-03:00"), raiz: m[2], empresa: m[1].trim(), t: tipo, ref: (partes[1] || "").trim(), n: nivelCom(tipo) });
+  }
+  return out.sort((a, b) => b.quando - a.quando);
+}
+// explicação curta para o modo simples
+const explicarCom = (t, n) => ehBalanco(t) ? "É o resultado do trimestre: quanto a empresa lucrou ou perdeu."
+  : n === 3 ? "Fato relevante é uma notícia importante que a empresa é obrigada a contar a todos ao mesmo tempo. Pode mexer com o preço."
+  : /aviso aos acionistas/i.test(sem(t)) ? "Aviso aos acionistas costuma falar de dividendos, assembleias ou mudanças nas ações."
+  : /aviso aos cotistas|relatorio gerencial/i.test(sem(t)) ? "Informação do fundo para quem tem cotas (rendimentos, imóveis, resultados)."
+  : "Comunicado oficial da empresa para o mercado.";
+
 export async function variacaoSemana(sym) {
   try {
     const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=5d&interval=1d`, { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(10000) });
@@ -162,6 +197,7 @@ export function criarBot(env, ctx, buscarLote) {
 ⭐ /seguir BBAS3 TAEE11 — lembretes de proventos, Barsi, variação forte e notícias
 /seguindo — painel · /deixar BBAS3 · /variacao 5
 📰 /noticias BBAS3 — últimas notícias
+📢 /comunicados BBAS3 — fatos relevantes, avisos e próximo balanço
 
 ☀️ /resumo — liga ou desliga o resumo das 8h30
 ⏰ /lembretes — liga ou desliga o aviso 30 min antes de Copom, IPCA, payroll e Fed
@@ -192,6 +228,7 @@ Material de estudo, não é recomendação de investimento.`;
 /seguindo — painel com preço, DY, teto e Barsi · /deixar BBAS3 — para de seguir
 /variacao 5 — aviso quando uma seguida subir ou cair 5% no dia
 📰 /noticias BBAS3 — últimas notícias (as das seguidas chegam sozinhas)
+📢 /comunicados BBAS3 — fatos relevantes, avisos e próximo balanço (os das seguidas chegam sozinhos)
 
 🔗 /ligar — código para os avisos do site (botão 🔔 Avisar) chegarem aqui
 👥 /convidar — código para outra pessoa usar o bot · /convidados — lista, avisos e remover
@@ -361,7 +398,7 @@ Material de estudo, não é recomendação de investimento.`;
       } else if (classe === "fiis") linha += `\n    DY 12m ${pct(a.dy)} · P/VP ${nf(a.pvp, 2)}`;
       L.push("", linha);
     }
-    L.push("", `Avisos: variação de ${u.variacao ? "±" + u.variacao + "% no dia" : "dia desligada"} · notícias ${u.noticias ? "ligadas" : "desligadas"}`,
+    L.push("", `Avisos: variação de ${u.variacao ? "±" + u.variacao + "% no dia" : "dia desligada"} · notícias ${u.noticias ? "ligadas" : "desligadas"} · comunicados ${u.comunicados !== false ? "ligados" : "desligados"}`,
       "/seguir · /deixar · /variacao 5 · /noticias BBAS3");
     return L.join("\n");
   }
@@ -376,6 +413,38 @@ Material de estudo, não é recomendação de investimento.`;
     if (!itens.length) return `Nenhuma notícia sobre ${x.a.t} nos últimos 7 dias.`;
     return [`📰 ${x.a.t} — últimas notícias`, ...itens.map(n => `\n• ${n.titulo}\n  ${n.fonte}${n.quando ? " · " + quandoBR(n.quando) : ""}\n  ${n.link}`), "\nFontes: Bing e Google Notícias. Confira sempre a notícia original."].join("\n");
   }
+  async function cmdComunicados(arg, u) {
+    const a0 = sem(arg).trim();
+    if (["LIGA", "LIGAR", "ON"].includes(a0)) { u.comunicados = true; await salvar(u); return "📢 Comunicados das ações seguidas: ligados (fatos relevantes, avisos e balanços chegam aqui)."; }
+    if (["DESLIGA", "DESLIGAR", "OFF"].includes(a0)) { u.comunicados = false; await salvar(u); return "Comunicados automáticos desligados. /comunicados BBAS3 continua funcionando."; }
+    if (!a0) return `📢 Comunicados automáticos das ações seguidas: ${u.comunicados !== false ? "ligados" : "desligados"}.\n/comunicados BBAS3 — fatos relevantes e avisos dos últimos 30 dias\n/comunicados liga · /comunicados desliga`;
+    const x = await achar(arg);
+    if (!x) return `Não achei "${arg}" no Radar B3.`;
+    const raiz = x.a.t.slice(0, 4), lista = (await comunicadosB3(raiz, 30)).filter(c => c.raiz === raiz && c.n >= (u.simples ? 2 : 1)).slice(0, 10);
+    let bal = null; try { bal = ((await site("mercado/balancos.json")).itens || {})[raiz]; } catch (e) {}
+    const L = [`📢 ${x.a.t} — comunicados oficiais (30 dias)`];
+    if (!lista.length) L.push("", "Nenhum comunicado importante nos últimos 30 dias.");
+    for (const c of lista) L.push("", `${c.n === 3 ? "⚠️" : ehBalanco(c.t) ? "📊" : "📄"} ${dataBR(c.d)} ${c.d.slice(11)} — ${c.t}${c.ref ? " (" + c.ref + ")" : ""}`, "  " + linkB3(c.id));
+    if (bal?.d) L.push("", `📊 Próximo balanço${bal.tri ? " (" + bal.tri + ")" : ""}: ${dataBR(bal.d)} — ${fonteBal(bal.fonte)}`);
+    L.push("", "Fonte: Plantão de Notícias da B3.");
+    return L.join("\n");
+  }
+  const fonteBal = f => f === "Yahoo" ? "data divulgada" : "estimativa" + (f === "prazo da CVM" ? " pelo prazo da CVM" : f === "Yahoo (estimada)" ? " do Yahoo Finance" : " pela data do ano passado");
+  async function lembretesBalanco(u, hoje) {
+    const seg = [...new Set((u.seguindo || []).filter(t => /^[A-Z]{4}\d{1,2}$/.test(t)))];
+    if (!seg.length) return [];
+    const bl = (await site("mercado/balancos.json")).itens || {};
+    const x = new Date(hoje + "T12:00:00Z"); do x.setUTCDate(x.getUTCDate() + 1); while ([0, 6].includes(x.getUTCDay()));
+    const amanha = x.toISOString().slice(0, 10), L = [];
+    for (const t of seg) {
+      const b = bl[t.slice(0, 4)]; if (!b?.d) continue;
+      const tri = b.tri ? ` do ${b.tri}` : "", est = b.fonte === "Yahoo" ? "" : " (data estimada)";
+      if (b.d === hoje) L.push(`📊 ${t}: balanço${tri} previsto para hoje${est}.${u.simples ? " É quando a empresa mostra quanto lucrou." : ""}`);
+      else if (b.d === amanha) L.push(`📊 ${t}: balanço${tri} previsto para amanhã, ${dataBR(b.d)}${est}.`);
+    }
+    return L;
+  }
+
   async function cmdLigar(est) {
     if (!est.canalSite) {
       const al = "abcdefghijklmnopqrstuvwxyz0123456789", r = crypto.getRandomValues(new Uint8Array(24));
@@ -445,7 +514,8 @@ Isto é material de estudo, não é recomendação de compra ou venda.`;
   let est0 = null;
   const botoesAtivo = (t, u) => ({ reply_markup: { inline_keyboard: [
     [(u.seguindo || []).includes(t) ? { text: "✖️ Parar de seguir", callback_data: "dx:" + t } : { text: "⭐ Seguir", callback_data: "seg:" + t }, { text: "📰 Notícias", callback_data: "not:" + t }],
-    [{ text: "💰 Dividendos", callback_data: "prov:" + t }, { text: "🔔 Avisar preço", callback_data: "av:" + t }]] } });
+    [{ text: "💰 Dividendos", callback_data: "prov:" + t }, { text: "🔔 Avisar preço", callback_data: "av:" + t }],
+    ...(/^[A-Z]{4}\d{1,2}$/.test(t) ? [[{ text: "📢 Comunicados da empresa", callback_data: "com:" + t }]] : [])] } });
 
   async function precoSimples(x, u) {
     const { classe, a, sym } = x;
@@ -484,6 +554,7 @@ Isto é material de estudo, não é recomendação de compra ou venda.`;
     if ((m = /^(?:PARAR DE SEGUIR|DEIXAR DE SEGUIR|NAO SEGUIR) (.+)$/.exec(t))) return ["deixar", m[1]];
     if ((m = /^(?:SEGUIR|ACOMPANHAR) (.+)$/.exec(t))) return ["seguir", m[1]];
     if ((m = /^NOTICIAS? (?:D[AEO]S? )?(.+)$/.exec(t))) return ["noticias", m[1]];
+    if ((m = /^(?:COMUNICADOS?|FATOS? RELEVANTES?|BALANCOS?|RESULTADOS?) (?:D[AEO]S? )?(.+)$/.exec(t))) return ["comunicados", m[1]];
     if ((m = /^(?:DIVIDENDOS?|PROVENTOS?|RENDIMENTOS?) (?:D[AEO]S? )?(.+)$/.exec(t))) return ["proventos", m[1]];
     if ((m = /^(?:AVISAR?|ALERTA|ME AVISE) (?:QUANDO )?(.+)$/.exec(t))) return ["alerta", m[1].replace(/\b(CHEGAR|CHEGAR A|EM|FOR|PARA)\b/g, " ").replace(/\s+/g, " ").trim()];
     if (/^(OI|OLA|BOM DIA|BOA TARDE|BOA NOITE|AJUDA|MENU|INICIO|COMECAR)$/.test(t)) return ["ajuda", ""];
@@ -546,6 +617,7 @@ Isto é material de estudo, não é recomendação de compra ou venda.`;
         if (acao === "seg") return enviar(chat, await cmdSeguir(tk, u));
         if (acao === "dx") { u.seguindo = u.seguindo.filter(x => x !== tk); await salvar(u); return enviar(chat, `Você não segue mais ${tk}.`); }
         if (acao === "not") return enviar(chat, await cmdNoticias(tk, u));
+        if (acao === "com") return enviar(chat, await cmdComunicados(tk, u));
         if (acao === "prov") return enviar(chat, await cmdProventos(tk));
         if (acao === "av") {
           u.pendente = { acao: "alerta", t: tk, ate: Date.now() + 15 * 60e3 }; await salvar(u);
@@ -602,6 +674,7 @@ Isto é material de estudo, não é recomendação de compra ou venda.`;
       else if (cmd === "seguir") resp = await cmdSeguir(arg, u);
       else if (cmd === "seguindo") resp = await cmdSeguindo(u);
       else if (cmd === "noticias" || cmd === "noticia") resp = await cmdNoticias(arg, u);
+      else if (cmd === "comunicados" || cmd === "comunicado" || cmd === "fatos") resp = await cmdComunicados(arg, u);
       else if (cmd === "variacao") { const v = parseFloat(String(arg).replace(",", ".").replace("%", "")); if (!(v >= 0 && v <= 50)) resp = `Aviso de variação forte: ${u.variacao ? "±" + u.variacao + "%" : "desligado"}. Para mudar: /variacao 5 (ou /variacao 0 para desligar)`; else { u.variacao = v; await salvar(u); resp = v ? `📈 Aviso quando uma ação seguida subir ou cair ${nf(v, v % 1 ? 1 : 0)}% ou mais no dia (e de novo no dobro disso).` : "Aviso de variação desligado."; } }
       else if (cmd === "deixar") { const xa = await achar(arg).catch(() => null), t = xa ? xa.a.t : sem(arg).replace(/[^A-Z0-9]/g, ""); const antes = u.seguindo.length; u.seguindo = u.seguindo.filter(x => x !== t); await salvar(u); resp = u.seguindo.length < antes ? `Deixou de seguir ${t}.` : `Você não seguia "${arg}". /seguindo mostra a lista.`; }
       else if (cmd === "ligar") resp = await cmdLigar(est);
@@ -635,8 +708,37 @@ Isto é material de estudo, não é recomendação de compra ou venda.`;
       const querem = new Set(pessoas.filter(u => u.noticias).flatMap(u => u.seguindo || []));
       for (const t of seguidos) if (infos[t] && querem.has(t) && hashT(t) === fatia) { try { noticiasDe[t] = await buscarNoticias(t, infos[t].a.n, infos[t].classe, 1); } catch (e) { console.log("notícias", t, e.message); } }
     }
+    // comunicados oficiais: uma consulta à B3 a cada 15 min para todo mundo
+    let comunic = null;
+    const raizesSeg = new Set(pessoas.filter(u => u.comunicados !== false).flatMap(u => (u.seguindo || []).filter(t => /^[A-Z]{4}\d{1,2}$/.test(t)).map(t => t.slice(0, 4))));
+    if (raizesSeg.size && hm >= 480 && hm <= 1200 && hm % 15 < 5) {
+      try { comunic = (await comunicadosB3("", 1)).filter(c => raizesSeg.has(c.raiz) && c.n >= 2 && c.quando > quando - 6 * 36e5); }
+      catch (e) { console.log("comunicados:", e.message); }
+    }
+    let dadosSite = null;
     for (const u of pessoas) {
       let mudou = false;
+      if (comunic?.length && u.comunicados !== false) {
+        const vistos = new Set(u.comVistos || []), meus = new Map();
+        for (const t of u.seguindo || []) if (/^[A-Z]{4}\d{1,2}$/.test(t) && !meus.has(t.slice(0, 4))) meus.set(t.slice(0, 4), t);
+        const novos = comunic.filter(c => meus.has(c.raiz) && !vistos.has(c.id)).reverse().slice(0, 6);
+        for (const c of novos) {
+          vistos.add(c.id);
+          const t = meus.get(c.raiz), bal = ehBalanco(c.t);
+          const L = [`${c.n === 3 ? "⚠️ Fato relevante" : bal ? "📊 Balanço divulgado" : "📢 Comunicado"} — ${t}`, "", `${c.t}${c.ref ? " (" + c.ref + ")" : ""}`, `${dataBR(c.d)} às ${c.d.slice(11)}`];
+          if (u.simples) L.push("", explicarCom(c.t, c.n));
+          if (bal) {
+            try {
+              dadosSite = dadosSite || await site("dados.json");
+              const a = (dadosSite.acoes || []).find(x => x.t === t);
+              if (a) L.push("", `Números de antes do balanço novo (o site atualiza à noite): lucro 12m ${a.lpa != null && a.mc && a.preco ? bilhoes(a.lpa * a.mc / a.preco) : "—"} · ROE ${pct(a.roe)} · P/L ${nf(a.pl, 1)}`);
+            } catch (e) {}
+          }
+          L.push("", "📄 Documento: " + linkB3(c.id));
+          await enviar(u.chat, L.join("\n")).catch(() => {});
+        }
+        if (novos.length) { u.comVistos = [...vistos].slice(-300); mudou = true; }
+      }
       const l = u.alertas || [];
       if (l.length) {
         const ficam = [];
@@ -696,6 +798,7 @@ Isto é material de estudo, não é recomendação de compra ou venda.`;
         let barsiTxt = [], provTxt = [];
         try { barsiTxt = await mudancasBarsi(u); } catch (e) {}
         try { provTxt = await lembretesProventos(u, hoje); } catch (e) {}
+        try { provTxt = provTxt.concat(await lembretesBalanco(u, hoje)); } catch (e) {}
         if (u.resumo) {
           if (mercado === null) { try { mercado = await cmdMercado(); } catch (e) { mercado = ""; } }
           if (agendaHoje === null) { try { agendaHoje = await cmdAgenda(1, 2, "🗓️ Agenda de hoje (horário de Brasília)"); } catch (e) { agendaHoje = ""; } }
@@ -737,6 +840,11 @@ Isto é material de estudo, não é recomendação de compra ou venda.`;
         if (pg && pg >= a && pg <= b) P.push(`💰 ${t}: pagamento em ${dataBR(pg)} (R$ ${nf(v, 4)} por ação)`);
       }
       if (P.length) L.push("", "Proventos da próxima semana:", ...P);
+      try {
+        const bl = (await site("mercado/balancos.json")).itens || {}, B = [];
+        for (const t of seg) { const x = bl[t.slice(0, 4)]; if (/^[A-Z]{4}\d{1,2}$/.test(t) && x?.d >= a && x.d <= b) B.push(`📊 ${t}: balanço${x.tri ? " do " + x.tri : ""} em ${dataBR(x.d)}${x.fonte === "Yahoo" ? "" : " (estimado)"}`); }
+        if (B.length) L.push("", "Balanços da próxima semana:", ...B);
+      } catch (e) {}
     }
     try {
       const ag = await site("mercado/agenda.json");

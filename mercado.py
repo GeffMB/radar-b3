@@ -1132,7 +1132,7 @@ def coletar_comunicados(raizes: set, hoje: date, agora, dias=45, por_ativo=25) -
             if not p or p[0] not in raizes or any(k in sem_acento(p[2]).lower() for k in RUIDO_COMUNICADOS):
                 continue
             itens.setdefault(p[0], {})[n["id"]] = {"id": n["id"], "d": (n.get("dateTime") or "")[:16], "t": p[2],
-                                                   "ref": p[3], "e": p[1], "n": nivel_comunicado(p[2])}
+                                                   **({"ref": p[3]} if p[3] else {}), "n": nivel_comunicado(p[2])}
         a = b + timedelta(days=1)
         time.sleep(0.5)
     if falhas and not any(itens.values()):

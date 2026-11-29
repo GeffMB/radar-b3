@@ -87,6 +87,8 @@
   const linkAtivo = (classe, t) => classe === "acoes" ? `acao.html?t=${encodeURIComponent(t)}` : `ativo.html?c=${classe}&t=${encodeURIComponent(t)}`;
 
   let MENU = null, BUSCA = null;
+  const fonteBalanco = f => f === "Yahoo" ? "data divulgada (Yahoo Finance)" : f === "Yahoo (estimada)" ? "estimativa do Yahoo Finance"
+    : f === "prazo da CVM" ? "estimativa pelo prazo da CVM" : "estimativa pela data do ano passado";
   const carregar = (url) => fetch(url, { cache: "no-cache" }).then(r => r.ok ? r.json() : null).catch(() => null);
   const menuDados = () => MENU || (MENU = carregar("mercado/menu.json"));
   const buscaDados = () => BUSCA || (BUSCA = carregar("mercado/busca.json"));
@@ -492,5 +494,5 @@
     return { teto, desconto, dy5: o.pm5 && o.preco ? o.pm5 / o.preco : null, crit, ok, limiteDiv: limiteDivida(o) };
   }
 
-  window.R = { placar, avisosLista, novoAviso, removerAviso, sincronizarAvisos, janelaAviso, canalNtfy, conferirAvisos, sugerir, procurar, sem, buscaDados, simbolo, cotacoesAgora, aplicarCotacao, aoVivo, rotuloVivo, dyAlvo, definirDyAlvo, barsi, nf, f0, f1, f2, esc, pct, sinal, brl, big, numero, logo, spark, ligarBusca, tickerOk, idOk, icone, CATS, linkAtivo, carregar };
+  window.R = { placar, avisosLista, novoAviso, removerAviso, sincronizarAvisos, janelaAviso, canalNtfy, conferirAvisos, sugerir, procurar, sem, buscaDados, simbolo, cotacoesAgora, aplicarCotacao, aoVivo, rotuloVivo, dyAlvo, definirDyAlvo, barsi, nf, f0, f1, f2, esc, pct, sinal, brl, big, numero, logo, spark, ligarBusca, tickerOk, idOk, icone, CATS, linkAtivo, carregar, fonteBalanco };
 })();

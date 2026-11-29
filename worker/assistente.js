@@ -1,4 +1,4 @@
-import { criarBot, segredoTG } from "./bot.js";
+import { criarBot, segredoTG, comunicadosB3 } from "./bot.js";
 /**
  * Assistente do Radar B3 — servidor intermediário (Cloudflare Worker).
  *
@@ -78,6 +78,10 @@ export default {
       const seg = [...new Uint8Array(h)].slice(0, 24).map(b => b.toString(16).padStart(2, "0")).join("");
       if ((req.headers.get("X-Radar-Segredo") || "") !== seg) return new Response("no", { status: 403 });
       const d = await req.json().catch(() => null);
+      if (d?.sonda === "comunicados") {     // diagnóstico: a B3 responde ao Worker? (não envia nada no Telegram)
+        try { const l = await comunicadosB3("PETR", 10); return Response.json({ ok: true, n: l.length, primeiro: l[0] || null }); }
+        catch (e) { return Response.json({ ok: false, erro: e.message }, { status: 502 }); }
+      }
       const texto = String(d?.texto || "").slice(0, 3500);
       if (!texto) return new Response("vazio", { status: 400 });
       const est = await env.LIMITES.get("tg:estado", "json");

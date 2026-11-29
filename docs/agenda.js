@@ -6,7 +6,7 @@ const DIAS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sáb
 const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const estado = { pais: "todos", imp: 1, prov: "cart" };
 try { Object.assign(estado, JSON.parse(localStorage.getItem("radar-agenda") || "{}")); } catch (e) {}
-let EV = [], PROV = {}, CART = new Set(), CLASSE = {};
+let EV = [], PROV = {}, BAL = {}, CART = new Set(), CLASSE = {};
 
 const hojeISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 const somaDias = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
@@ -26,7 +26,8 @@ const faltam = (iso, h) => {
 
 async function main() {
   R.ligarBusca([]);
-  const [ag, pv, bz] = await Promise.all([R.carregar("mercado/agenda.json"), R.carregar("mercado/proventos.json"), R.buscaDados()]);
+  const [ag, pv, bz, bl] = await Promise.all([R.carregar("mercado/agenda.json"), R.carregar("mercado/proventos.json"), R.buscaDados(), R.carregar("mercado/balancos.json")]);
+  BAL = bl?.itens || {};
   for (const [t, , c] of bz || []) CLASSE[t] = c;
   EV = ag?.eventos || [];
   PROV = pv?.itens || {};
@@ -53,10 +54,23 @@ function proventos(ini, fim) {
   return [...m.values()];
 }
 
+function balancos(ini, fim) {
+  if (estado.prov === "nao") return [];
+  const out = [], acoes = Object.keys(CLASSE).filter(t => CLASSE[t] === "acoes");
+  for (const [raiz, b] of Object.entries(BAL)) {
+    if (!b.d || b.d < ini || b.d > fim) continue;
+    const daCart = [...CART].filter(t => t.startsWith(raiz));
+    const ts = estado.prov === "cart" ? daCart : (daCart.length ? daCart : acoes.filter(t => t.startsWith(raiz)).slice(0, 1));
+    if (!ts.length) continue;
+    out.push({ d: b.d, n: `${ts.join(", ")}: balanço${b.tri ? " do " + b.tri : ""}`, det: `${R.fonteBalanco(b.fonte)}; a data pode mudar`, pais: "BAL", imp: daCart.length ? 2 : 1, t: ts[0] });
+  }
+  return out;
+}
+
 function desenhar() {
   const h = hojeISO(), fim = somaDias(h, 90);
   let lista = EV.filter(e => e.d >= h && e.d <= fim && (estado.pais === "todos" || e.pais === estado.pais) && (e.imp || 1) >= estado.imp);
-  if (estado.pais !== "EUA" && estado.imp < 3) lista = lista.concat(proventos(h, somaDias(h, 45)));
+  if (estado.pais !== "EUA" && estado.imp < 3) lista = lista.concat(proventos(h, somaDias(h, 45)), balancos(h, fim));
   lista.sort((a, b) => a.d.localeCompare(b.d) || (a.h || "99").localeCompare(b.h || "99") || (b.imp || 1) - (a.imp || 1));
   // destaque: próximo evento de alto impacto (independe dos filtros)
   const agoraH = new Date().toTimeString().slice(0, 5);
@@ -66,7 +80,7 @@ function desenhar() {
   const porDia = new Map();
   for (const e of lista) { if (!porDia.has(e.d)) porDia.set(e.d, []); porDia.get(e.d).push(e); }
   const imp = n => `<span class="imp i${n}" title="${n === 3 ? "Alto" : n === 2 ? "Médio" : "Baixo"} impacto">${"●".repeat(n)}<i>${"●".repeat(3 - n)}</i></span>`;
-  const rotPais = { BR: "BR", EUA: "EUA", PROV: "PROV" };
+  const rotPais = { BR: "BR", EUA: "EUA", PROV: "PROV", BAL: "BAL" };
   $("lista").innerHTML = porDia.size ? [...porDia].map(([d, evs]) => `<div class="dia"><h3 class="${d === h ? "hoje" : ""}">${tituloDia(d).replace(/^./, c => c.toUpperCase())}</h3>
     ${evs.map(e => {
       const passou = d === h && e.h && e.h < agoraH;

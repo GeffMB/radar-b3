@@ -267,3 +267,15 @@ footer.site p{margin:0;max-width:95ch}
 .placar-itens li span{font-weight:700;width:14px}
 .placar-itens li.ok span{color:var(--good)}.placar-itens li.no span{color:var(--bad)}.placar-itens li.nd{color:var(--muted)}
 @media (max-width:560px){.placar-wrap{grid-template-columns:1fr;justify-items:start}.placar-nota{width:90px;height:90px}.placar-nota b{font-size:34px}}
+
+/* comunicados e balanços */
+.bal-prox{padding:12px 14px;border:1px solid var(--line);border-radius:10px;margin-bottom:12px}
+.bal-prox .label{display:block;margin-bottom:2px}
+.bal-prox b{font-size:20px;font-family:var(--font-num)}
+.bal-prox p{margin:6px 0 0}
+.com-lista{list-style:none;margin:0;padding:0}
+.com-lista li{display:grid;grid-template-columns:118px 22px 1fr;gap:6px;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
+.com-lista li.n3 a{font-weight:600}
+.com-lista li.n1{opacity:.8}
+.com-d{color:var(--muted);font-variant-numeric:tabular-nums;font-size:13px}
+@media (max-width:560px){.com-lista li{grid-template-columns:1fr;gap:0}.com-lista li>span[aria-hidden]{display:none}}

@@ -9,6 +9,10 @@ on:
         description: "Mandar uma mensagem de teste para o Telegram"
         type: boolean
         default: false
+      sonda:
+        description: "Diagnóstico do Worker (ex.: comunicados) — não envia mensagem"
+        type: string
+        default: ""
 
 permissions:
   actions: read
@@ -22,8 +26,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TG: ${{ secrets.RADAR_TELEGRAM_TOKEN }}
+          SONDA: ${{ inputs.sonda }}
         run: |
           if [ -z "$TG" ]; then echo "Sem o segredo RADAR_TELEGRAM_TOKEN: nada a fazer."; exit 0; fi
+          if [ -n "$SONDA" ]; then
+            seg=$(printf 'radar-b3-sistema|%s' "$TG" | sha256sum | cut -c1-48)
+            jq -n --arg s "$SONDA" '{sonda: $s}' | curl -sS -X POST "https://radar-assistente.gefersonmarques.workers.dev/tg/sistema" \
+              -H "Content-Type: application/json" -H "X-Radar-Segredo: $seg" --data-binary @- | head -c 600 | sed 's/^/::notice::/'; echo; exit 0
+          fi
           desde=$(date -u -d '-31 minutes' +%Y-%m-%dT%H:%M:%SZ)
           msg=""
           for repo in GeffMB/radar-b3 GeffMB/liqmap; do
