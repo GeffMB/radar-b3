@@ -1442,11 +1442,11 @@ def configurar_log():
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Coleta as outras classes de ativos do Radar B3")
-    p.add_argument("--so", help="partes separadas por vírgula: fiis,etfs,exterior,indices,commodities,moedas,rendafixa,tesouro,divida,reservas,agenda,proventos,comunicados,balancos,movimentos")
+    p.add_argument("--so", help="partes separadas por vírgula: fiis,etfs,exterior,indices,commodities,moedas,rendafixa,tesouro,divida,reservas,agenda,proventos,comunicados,balancos,movimentos,donos")
     p.add_argument("--sem-logos", action="store_true")
     args = p.parse_args(argv)
     configurar_log()
-    partes = set((args.so or "fiis,etfs,exterior,indices,commodities,moedas,rendafixa,tesouro,divida,reservas,agenda,proventos,comunicados,balancos,movimentos").split(","))
+    partes = set((args.so or "fiis,etfs,exterior,indices,commodities,moedas,rendafixa,tesouro,divida,reservas,agenda,proventos,comunicados,balancos,movimentos,donos").split(","))
     agora = datetime.now(FUSO_BR)
     hoje = agora.date()
     erros = 0
@@ -1491,6 +1491,11 @@ def main(argv=None) -> int:
     if "movimentos" in partes:
         etapa("Movimentos de controladores e diretores", lambda: salvar_json(PASTA_MERCADO / "movimentos.json",
               coletar_movimentos({a["t"][:4] for a in acoes_site()}, hoje, agora)))
+    if "donos" in partes:
+        def donos():
+            from donos import coletar_donos
+            coletar_donos(acoes_site(), hoje, agora, forcar=bool(args.so))
+        etapa("Quem é dono (FRE e fundos)", donos)
     if "rendafixa" in partes:
         etapa("Renda fixa", lambda: salvar_json(PASTA_MERCADO / "rendafixa.json", coletar_renda_fixa(hoje)))
     if "tesouro" in partes:
