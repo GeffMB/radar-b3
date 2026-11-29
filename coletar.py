@@ -155,6 +155,9 @@ def montar_acao(base: dict, info: dict) -> dict | None:
         "best": base.get("setor") in SETORES_BEST and t not in FORA_DO_BEST,
         "payout": payout_ok(num(info.get("payoutRatio"))),
         "fin": sem_alav,
+        "vol": num(info.get("regularMarketVolume")) or num(info.get("volume")),
+        "volm": num(info.get("averageVolume")),
+        "vol10": num(info.get("averageDailyVolume10Day")) or num(info.get("averageVolume10days")),
         **data_balanco(info),
     }
 

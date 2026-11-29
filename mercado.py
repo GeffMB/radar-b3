@@ -1145,7 +1145,7 @@ def coletar_comunicados(raizes: set, hoje: date, agora, dias=45, por_ativo=25) -
             out[r] = lista[:por_ativo]
     log.info("Comunicados: %d empresas, %d itens.", len(out), sum(map(len, out.values())))
     return {"atualizado_em": agora.isoformat(timespec="minutes"), "fonte": "B3 – Plantão de Notícias",
-            "link": "https://sistemasweb.b3.com.br/PlantaoNoticias/Noticias/Detail?idNoticia={id}&agencia=18", "itens": out}
+            "link": "https://sistemasweb.b3.com.br/PlantaoNoticias/Noticias/Detail?idNoticia={id}&agencia=18&dataNoticia={data}", "itens": out}
 
 
 # ---------------------------------------------------------------- calendário de balanços (CVM + Yahoo)
@@ -1153,8 +1153,30 @@ URL_CVM_DOC = "https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/{t}/DADOS/{t2}_cia_
 URL_B3_EMPRESAS = "https://sistemaswebb3-listados.b3.com.br/listedCompaniesProxy/CompanyCall/GetInitialCompanies/"
 
 
+def empresas_b3() -> list:
+    """Lista de empresas listadas da B3: código CVM, raiz do ticker e CNPJ."""
+    out, pagina, total = [], 1, 1
+    while pagina <= total and pagina <= 80:
+        d = baixar_json(URL_B3_EMPRESAS + _b64({"language": "pt-br", "pageNumber": pagina, "pageSize": 120}), timeout=60)
+        total = (d.get("page") or {}).get("totalPages") or 1
+        out += d.get("results") or []
+        pagina += 1
+        time.sleep(0.3)
+    return out
+
+
 def codigos_cvm_b3() -> dict:
     """{código CVM (int): raiz do ticker} pela lista de empresas listadas da B3."""
+    out = {}
+    for e in empresas_b3():
+        try:
+            out[int(e.get("codeCVM"))] = (e.get("issuingCompany") or "").strip().upper()
+        except (TypeError, ValueError):
+            pass
+    return out
+
+
+def _codigos_cvm_b3_antigo() -> dict:
     out, pagina, total = {}, 1, 1
     while pagina <= total and pagina <= 80:
         d = baixar_json(URL_B3_EMPRESAS + _b64({"language": "pt-br", "pageNumber": pagina, "pageSize": 120}), timeout=60)
@@ -1252,6 +1274,82 @@ def coletar_balancos(acoes: list[dict], hoje: date, agora) -> dict:
     return {"atualizado_em": agora.isoformat(timespec="minutes"), "fonte": "CVM (ITR/DFP) e Yahoo Finance", "itens": out}
 
 
+# ---------------------------------------------------------------- movimentos de controladores, diretores e da própria empresa (CVM, art. 11)
+URL_VLMO = "https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/VLMO/DADOS/vlmo_cia_aberta_{ano}.zip"
+
+
+def coletar_movimentos(raizes: set, hoje: date, agora, dias=200) -> dict:
+    import collections
+    so_dig = lambda x: re.sub(r"\D", "", x or "")
+    cnpj_raiz = {}
+    for e in empresas_b3():
+        r = (e.get("issuingCompany") or "").strip().upper()
+        if r in raizes and so_dig(e.get("cnpj")):
+            cnpj_raiz[so_dig(e.get("cnpj")).zfill(14)] = r
+    corte = (hoje - timedelta(days=dias)).isoformat()
+    linhas: dict[tuple, list] = {}
+    for ano in sorted({hoje.year - 1, hoje.year}):
+        try:
+            z = zipfile.ZipFile(io.BytesIO(baixar(URL_VLMO.format(ano=ano), timeout=180, limite=300_000_000)))
+        except Exception as e:
+            log.info("   CVM VLMO %s: %s", ano, e)
+            continue
+        nome = f"vlmo_cia_aberta_con_{ano}.csv"
+        if nome not in z.namelist():
+            continue
+        for l in csv.DictReader(io.TextIOWrapper(z.open(nome), encoding="latin-1"), delimiter=";"):
+            raiz = cnpj_raiz.get(so_dig(l.get("CNPJ_Companhia")).zfill(14))
+            ref = (l.get("Data_Referencia") or "")[:10]
+            if not raiz or ref < corte[:7]:
+                continue
+            try:
+                v = int(l.get("Versao") or 1)
+            except ValueError:
+                v = 1
+            linhas.setdefault((raiz, ref), []).append((v, l))
+    cont_g, cont_m = collections.Counter(), collections.Counter()
+    agreg: dict[tuple, dict] = {}
+    for (raiz, ref), lst in linhas.items():
+        vmax = max(v for v, _ in lst)               # só a versão mais nova (reapresentações substituem a anterior)
+        for v, l in lst:
+            if v != vmax or (l.get("Tipo_Empresa") or "").strip() not in ("Companhia", ""):
+                continue
+            mov = (l.get("Tipo_Movimentacao") or "").strip()
+            cont_m[mov] += 1
+            if not mov or mov.lower().startswith("saldo"):
+                continue
+            q = br_num(l.get("Quantidade")) or num(l.get("Quantidade"))
+            if not q or q <= 0:
+                continue
+            vol = br_num(l.get("Volume")) or num(l.get("Volume")) or 0
+            pu = br_num(l.get("Preco_Unitario")) or num(l.get("Preco_Unitario")) or 0
+            if not vol and pu:
+                vol = q * pu
+            grupo = (l.get("Tipo_Cargo") or "").strip() or "Própria empresa"
+            cont_g[grupo] += 1
+            op = "C" if (l.get("Tipo_Operacao") or "").strip().lower().startswith("cr") else "V"
+            classe = (l.get("Caracteristica_Valor_Mobiliario") or "").strip()
+            ativo = (l.get("Tipo_Ativo") or "").strip()
+            k = (raiz, ref[:7], grupo, mov, op, ativo, classe)
+            a = agreg.setdefault(k, {"raiz": raiz, "ref": ref[:7], "grupo": grupo, "mov": mov, "op": op, "ativo": ativo, "classe": classe,
+                                     "q": 0, "vol": 0, "d": "", "n": 0})
+            a["q"] += q; a["vol"] += vol; a["n"] += 1
+            a["d"] = max(a["d"], (l.get("Data_Movimentacao") or "")[:10])
+    log.info("VLMO grupos: %s", dict(cont_g.most_common(12)))
+    log.info("VLMO movimentações: %s", dict(cont_m.most_common(25)))
+    itens = []
+    for a in agreg.values():
+        a["p"] = round(a["vol"] / a["q"], 4) if a["vol"] and a["q"] else None
+        a["q"], a["vol"] = round(a["q"]), round(a["vol"], 2)
+        itens.append(a)
+    itens.sort(key=lambda a: (a["ref"], a["d"], a["vol"]), reverse=True)
+    log.info("Movimentos: %d registros de %d empresas.", len(itens), len({a["raiz"] for a in itens}))
+    if not itens:
+        raise RuntimeError("nenhum movimento encontrado")
+    return {"atualizado_em": agora.isoformat(timespec="minutes"), "fonte": "CVM – Valores mobiliários negociados e detidos (art. 11)",
+            "itens": itens}
+
+
 def gravar_classe(classe: str, itens: list, detalhes: dict, agora) -> None:
     logos = PASTA_DOCS / "logos"
     for it in itens:
@@ -1343,11 +1441,11 @@ def configurar_log():
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Coleta as outras classes de ativos do Radar B3")
-    p.add_argument("--so", help="partes separadas por vírgula: fiis,etfs,exterior,indices,commodities,moedas,rendafixa,tesouro,divida,reservas,agenda,proventos,comunicados,balancos")
+    p.add_argument("--so", help="partes separadas por vírgula: fiis,etfs,exterior,indices,commodities,moedas,rendafixa,tesouro,divida,reservas,agenda,proventos,comunicados,balancos,movimentos")
     p.add_argument("--sem-logos", action="store_true")
     args = p.parse_args(argv)
     configurar_log()
-    partes = set((args.so or "fiis,etfs,exterior,indices,commodities,moedas,rendafixa,tesouro,divida,reservas,agenda,proventos,comunicados,balancos").split(","))
+    partes = set((args.so or "fiis,etfs,exterior,indices,commodities,moedas,rendafixa,tesouro,divida,reservas,agenda,proventos,comunicados,balancos,movimentos").split(","))
     agora = datetime.now(FUSO_BR)
     hoje = agora.date()
     erros = 0
@@ -1389,6 +1487,9 @@ def main(argv=None) -> int:
     if "balancos" in partes:
         etapa("Calendário de balanços", lambda: salvar_json(PASTA_MERCADO / "balancos.json",
                                                             coletar_balancos(acoes_site(), hoje, agora)))
+    if "movimentos" in partes:
+        etapa("Movimentos de controladores e diretores", lambda: salvar_json(PASTA_MERCADO / "movimentos.json",
+              coletar_movimentos({a["t"][:4] for a in acoes_site()}, hoje, agora)))
     if "rendafixa" in partes:
         etapa("Renda fixa", lambda: salvar_json(PASTA_MERCADO / "rendafixa.json", coletar_renda_fixa(hoje)))
     if "tesouro" in partes:

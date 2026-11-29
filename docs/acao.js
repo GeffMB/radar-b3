@@ -86,11 +86,11 @@ function desenharComunicados(a, com, bal){
       ${b.ultimos?.length ? `<p class="small">Últimos entregues à CVM: ${b.ultimos.map(u => `${esc(u.tri)} em ${dataBR(u.d)}`).join(" · ")}</p>` : ""}</div>`;
   }
   const icone = n => n === 3 ? "⚠️" : n === 2 ? "📄" : "·";
-  const link = id => (com?.link || "").replace("{id}", encodeURIComponent(id));
+  const link = x => (com?.link || "").replace("{id}", encodeURIComponent(x.id)).replace("{data}", encodeURIComponent(x.d.slice(0, 10)));
   el.innerHTML = `<div class="ph"><div><h2 id="t-com">Comunicados e balanços</h2><p class="note">Fatos relevantes, comunicados e avisos que a empresa publicou na B3 nos últimos 45 dias.</p></div></div>
     ${bloco}
     ${itens.length ? `<ul class="com-lista">${itens.map((x, i) => `<li class="n${x.n}"${i >= 10 ? " hidden" : ""}><span class="com-d">${dt(x.d)}</span><span aria-hidden="true">${icone(x.n)}</span>
-      <a href="${link(x.id)}" target="_blank" rel="noopener noreferrer">${esc(x.t)}${x.ref ? ` <span class="na">${esc(x.ref)}</span>` : ""}</a></li>`).join("")}</ul>
+      <a href="${link(x)}" target="_blank" rel="noopener noreferrer">${esc(x.t)}${x.ref ? ` <span class="na">${esc(x.ref)}</span>` : ""}</a></li>`).join("")}</ul>
       ${itens.length > 10 ? `<button type="button" class="btn" id="com-mais">Ver todos (${itens.length})</button>` : ""}` : '<p class="small">Nenhum comunicado nos últimos 45 dias.</p>'}
     <p class="small">Fonte: Plantão de Notícias da B3 e CVM. O link abre o documento no site da B3.</p>`;
   const mais = $("com-mais");

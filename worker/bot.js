@@ -115,7 +115,7 @@ export async function buscarNoticias(t, nome, classe, dias = 3) {
 // variação da semana: fechamento de agora contra o fechamento anterior ao começo do período (Yahoo, 5 pregões)
 // ---------------------------------------------------------------- comunicados oficiais (Plantão de Notícias da B3)
 const PLANTAO = "https://sistemasweb.b3.com.br/PlantaoNoticias/Noticias/ListarTitulosNoticias?agencia=18";
-export const linkB3 = id => `https://sistemasweb.b3.com.br/PlantaoNoticias/Noticias/Detail?idNoticia=${id}&agencia=18`;
+export const linkB3 = (id, d) => `https://sistemasweb.b3.com.br/PlantaoNoticias/Noticias/Detail?idNoticia=${id}&agencia=18&dataNoticia=${String(d || "").slice(0, 10)}`;
 const RE_MANCHETE = /^(.*?)\s*\(([A-Z0-9]{4})(?:-[A-Z0-9]+)?\)\s*(?:[\d./-]{14,18}\s*)?-\s*(.+)$/;
 const RUIDO_COM = /dados diarios|balancete|informe (mensal|trimestral|anual|de rendimentos)|mapa (consolidado|sintetico|analitico)|boletim de voto|agente fiduciario|agdeb|regulamento|instrumento part|liberacao de negociacao|anuncio (de inicio|encerramento)|agencia de rating|emissores em situacao|perfil do fundo/i;
 const ehBalanco = t => /demonstra|dem\. financ|press-release|\bitr\b|\bdfp\b/i.test(sem(t));
@@ -424,7 +424,7 @@ Material de estudo, não é recomendação de investimento.`;
     let bal = null; try { bal = ((await site("mercado/balancos.json")).itens || {})[raiz]; } catch (e) {}
     const L = [`📢 ${x.a.t} — comunicados oficiais (30 dias)`];
     if (!lista.length) L.push("", "Nenhum comunicado importante nos últimos 30 dias.");
-    for (const c of lista) L.push("", `${c.n === 3 ? "⚠️" : ehBalanco(c.t) ? "📊" : "📄"} ${dataBR(c.d)} ${c.d.slice(11)} — ${c.t}${c.ref ? " (" + c.ref + ")" : ""}`, "  " + linkB3(c.id));
+    for (const c of lista) L.push("", `${c.n === 3 ? "⚠️" : ehBalanco(c.t) ? "📊" : "📄"} ${dataBR(c.d)} ${c.d.slice(11)} — ${c.t}${c.ref ? " (" + c.ref + ")" : ""}`, "  " + linkB3(c.id, c.d));
     if (bal?.d) L.push("", `📊 Próximo balanço${bal.tri ? " (" + bal.tri + ")" : ""}: ${dataBR(bal.d)} — ${fonteBal(bal.fonte)}`);
     L.push("", "Fonte: Plantão de Notícias da B3.");
     return L.join("\n");
@@ -734,7 +734,7 @@ Isto é material de estudo, não é recomendação de compra ou venda.`;
               if (a) L.push("", `Números de antes do balanço novo (o site atualiza à noite): lucro 12m ${a.lpa != null && a.mc && a.preco ? bilhoes(a.lpa * a.mc / a.preco) : "—"} · ROE ${pct(a.roe)} · P/L ${nf(a.pl, 1)}`);
             } catch (e) {}
           }
-          L.push("", "📄 Documento: " + linkB3(c.id));
+          L.push("", "📄 Documento: " + linkB3(c.id, c.d));
           await enviar(u.chat, L.join("\n")).catch(() => {});
         }
         if (novos.length) { u.comVistos = [...vistos].slice(-300); mudou = true; }

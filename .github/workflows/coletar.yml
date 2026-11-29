@@ -9,7 +9,7 @@ on:
       parte:
         description: "O que coletar"
         type: choice
-        options: [tudo, acoes, mercado, divida, reservas, agenda, comunicados, balancos]
+        options: [tudo, acoes, mercado, divida, reservas, agenda, comunicados, balancos, movimentos]
         default: tudo
 
 # Permissão mínima: só gravar no próprio repositório. O token expira ao fim de cada execução.
@@ -45,8 +45,8 @@ jobs:
         continue-on-error: true      # uma fonte fora do ar não impede salvar as ações
         run: python mercado.py
 
-      - name: Coletar só uma parte (dívida, reservas, agenda, comunicados ou balanços)
-        if: ${{ contains(fromJSON('["divida","reservas","agenda","comunicados","balancos"]'), inputs.parte) }}
+      - name: Coletar só uma parte (dívida, reservas, agenda, comunicados, balanços ou movimentos)
+        if: ${{ contains(fromJSON('["divida","reservas","agenda","comunicados","balancos","movimentos"]'), inputs.parte) }}
         env: { PARTE: "${{ inputs.parte }}" }
         run: python mercado.py --so "$PARTE" --sem-logos
 
