@@ -71,6 +71,21 @@ export default {
       return json({ ok: !lista.erro, chave_configurada: true, limites_kv: !!env.LIMITES, ...lista, ordem_de_uso: lista.erro ? [] : await escolherModelos(env, cfg.MODELO),
         evitando_agora: [...BLOQUEADOS].filter(([, ate]) => ate > Date.now()).map(([m]) => m) });
     }
+    if (req.method === "POST" && caminho === "/tg/sistema") {
+      // avisos de falha das rotinas do GitHub (Radar B3 e LiqMap), enviados só ao dono do bot
+      if (!env.TELEGRAM_TOKEN || !env.LIMITES) return new Response("off", { status: 404 });
+      const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("radar-b3-sistema|" + env.TELEGRAM_TOKEN));
+      const seg = [...new Uint8Array(h)].slice(0, 24).map(b => b.toString(16).padStart(2, "0")).join("");
+      if ((req.headers.get("X-Radar-Segredo") || "") !== seg) return new Response("no", { status: 403 });
+      const d = await req.json().catch(() => null);
+      const texto = String(d?.texto || "").slice(0, 3500);
+      if (!texto) return new Response("vazio", { status: 400 });
+      const est = await env.LIMITES.get("tg:estado", "json");
+      if (!est?.chat) return new Response("sem dono", { status: 409 });
+      const r = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_TOKEN}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chat_id: est.chat, text: texto, disable_web_page_preview: true }) });
+      return new Response(r.ok ? "ok" : "falhou", { status: r.ok ? 200 : 502 });
+    }
     if (req.method === "POST" && caminho === "/tg") {
       // mensagens do bot do Telegram: confere o segredo, responde 200 na hora e trabalha em segundo plano
       if (!env.TELEGRAM_TOKEN || !env.LIMITES) return new Response("off", { status: 404 });

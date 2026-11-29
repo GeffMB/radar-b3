@@ -1,0 +1,35 @@
+name: Vigia de falhas
+# A cada 30 minutos confere as rotinas do Radar B3 e do LiqMap; se alguma falhou, avisa no Telegram (bot do Radar B3).
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch: {}
+
+permissions:
+  actions: read
+
+jobs:
+  vigiar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Procurar falhas recentes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TG: ${{ secrets.RADAR_TELEGRAM_TOKEN }}
+        run: |
+          if [ -z "$TG" ]; then echo "Sem o segredo RADAR_TELEGRAM_TOKEN: nada a fazer."; exit 0; fi
+          desde=$(date -u -d '-31 minutes' +%Y-%m-%dT%H:%M:%SZ)
+          msg=""
+          for repo in GeffMB/radar-b3 GeffMB/liqmap; do
+            linhas=$(gh api "repos/$repo/actions/runs?per_page=40" --jq ".workflow_runs[]
+              | select(.status==\"completed\" and (.conclusion==\"failure\" or .conclusion==\"timed_out\") and .updated_at >= \"$desde\")
+              | select(.name != \"Vigia de falhas\" and .name != \"sondagem\")
+              | \"• \(.name) — \(.conclusion) às \(.updated_at[11:16]) UTC\n  \(.html_url)\"" 2>/dev/null || true)
+            if [ -n "$linhas" ]; then msg="$msg\n\n${repo#GeffMB/}:\n$linhas"; fi
+          done
+          if [ -z "$msg" ]; then echo "Tudo certo."; exit 0; fi
+          seg=$(printf 'radar-b3-sistema|%s' "$TG" | sha256sum | cut -c1-48)
+          texto=$(printf '⚠️ Falha nas rotinas automáticas%b\n\nSe repetir, me avise que eu verifico.' "$msg")
+          jq -n --arg t "$texto" '{texto: $t}' | curl -sS -X POST "https://radar-assistente.gefersonmarques.workers.dev/tg/sistema" \
+            -H "Content-Type: application/json" -H "X-Radar-Segredo: $seg" --data-binary @- ; echo
