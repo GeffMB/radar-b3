@@ -27,6 +27,7 @@ import csv
 import io
 import json
 import logging
+import re
 import sys
 import time
 import urllib.request
@@ -1070,6 +1071,187 @@ def coletar_agenda(hoje: date, agora) -> dict:
     return {"atualizado_em": agora.isoformat(timespec="minutes"), "eventos": final}
 
 
+# ---------------------------------------------------------------- comunicados (Plantão de Notícias da B3)
+URL_PLANTAO = ("https://sistemasweb.b3.com.br/PlantaoNoticias/Noticias/ListarTitulosNoticias"
+               "?agencia=18&palavra=&dataInicial={}&dataFinal={}")
+RE_MANCHETE = re.compile(r"^(.*?)\s*\(([A-Z0-9]{4})(?:-[A-Z0-9]+)?\)\s*(?:[\d./-]{14,18}\s*)?-\s*(.+)$")
+RUIDO_COMUNICADOS = ("dados diarios", "balancete", "informe mensal", "informe trimestral", "informe anual", "mapa consolidado",
+                     "mapa sintetico", "mapa analitico", "boletim de voto", "agente fiduciario", "agdeb", "regulamento",
+                     "instrumento part", "liberacao de negociacao", "anuncio de inicio", "anuncio encerramento",
+                     "agencia de rating", "emissores em situacao", "informe de rendimentos", "perfil do fundo")
+
+
+def nivel_comunicado(tipo: str) -> int:
+    t = sem_acento(tipo).lower()
+    if t.startswith("fato relevante"):
+        return 3
+    if any(k in t for k in ("comunicado", "aviso aos", "aviso ao mercado", "demonstracoes financeiras", "dem. financeiras",
+                            "press-release", "esclarecimento", "calendario de eventos", "participacao acionaria",
+                            "relatorio gerencial", "recompra", "juros sobre", "dividendo")):
+        return 2
+    return 1
+
+
+def sem_acento(s: str) -> str:
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFD", s or "") if unicodedata.category(c) != "Mn")
+
+
+def partir_manchete(h: str):
+    m = RE_MANCHETE.match((h or "").strip())
+    if not m:
+        return None
+    empresa, raiz, resto = m.group(1).strip(), m.group(2), m.group(3).strip()
+    # "Fato Relevante - 23/11/26 (N)" -> tipo "Fato Relevante", ref "23/11/26 (N)"
+    partes = re.split(r"\s+-\s+(?=\d{2}/\d{2}/\d{2,4}|ate\s|ITR|DFP)", resto, maxsplit=1)
+    tipo = partes[0].strip()
+    tipo = re.sub(r"\s*-?\s*\d{2}/\d{2}/\d{2,4}.*$", "", tipo).strip() or tipo
+    return raiz, empresa, tipo, (partes[1].strip() if len(partes) > 1 else "")
+
+
+def coletar_comunicados(raizes: set, hoje: date, agora, dias=45, por_ativo=25) -> dict:
+    arq = PASTA_MERCADO / "comunicados.json"
+    antigo = json.loads(arq.read_text(encoding="utf-8")) if arq.exists() else {}
+    itens: dict[str, dict] = {}
+    for r, lista in (antigo.get("itens") or {}).items():
+        for x in lista:
+            itens.setdefault(r, {})[x["id"]] = x
+    ini, falhas = hoje - timedelta(days=dias), 0
+    a = ini
+    while a <= hoje:
+        b = min(a + timedelta(days=6), hoje)
+        try:
+            lista = json.loads(baixar(URL_PLANTAO.format(a.isoformat(), b.isoformat()), timeout=90).decode("utf-8"))
+        except Exception as e:
+            falhas += 1
+            log.warning("plantão B3 %s..%s: %s", a, b, e)
+            lista = []
+        for x in lista:
+            n = x.get("NwsMsg") or {}
+            p = partir_manchete(n.get("headline"))
+            if not p or p[0] not in raizes or any(k in sem_acento(p[2]).lower() for k in RUIDO_COMUNICADOS):
+                continue
+            itens.setdefault(p[0], {})[n["id"]] = {"id": n["id"], "d": (n.get("dateTime") or "")[:16], "t": p[2],
+                                                   "ref": p[3], "e": p[1], "n": nivel_comunicado(p[2])}
+        a = b + timedelta(days=1)
+        time.sleep(0.5)
+    if falhas and not any(itens.values()):
+        raise RuntimeError("plantão B3 fora do ar")
+    corte = ini.isoformat()
+    out = {}
+    for r, d in itens.items():
+        lista = sorted((x for x in d.values() if x["d"][:10] >= corte), key=lambda x: (x["d"], x["id"]), reverse=True)
+        if lista:
+            out[r] = lista[:por_ativo]
+    log.info("Comunicados: %d empresas, %d itens.", len(out), sum(map(len, out.values())))
+    return {"atualizado_em": agora.isoformat(timespec="minutes"), "fonte": "B3 – Plantão de Notícias",
+            "link": "https://sistemasweb.b3.com.br/PlantaoNoticias/Noticias/Detail?idNoticia={id}&agencia=18", "itens": out}
+
+
+# ---------------------------------------------------------------- calendário de balanços (CVM + Yahoo)
+URL_CVM_DOC = "https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/{t}/DADOS/{t2}_cia_aberta_{ano}.zip"
+URL_B3_EMPRESAS = "https://sistemaswebb3-listados.b3.com.br/listedCompaniesProxy/CompanyCall/GetInitialCompanies/"
+
+
+def codigos_cvm_b3() -> dict:
+    """{código CVM (int): raiz do ticker} pela lista de empresas listadas da B3."""
+    out, pagina, total = {}, 1, 1
+    while pagina <= total and pagina <= 80:
+        d = baixar_json(URL_B3_EMPRESAS + _b64({"language": "pt-br", "pageNumber": pagina, "pageSize": 120}), timeout=60)
+        total = (d.get("page") or {}).get("totalPages") or 1
+        for e in d.get("results") or []:
+            try:
+                out[int(e.get("codeCVM"))] = (e.get("issuingCompany") or "").strip().upper()
+            except (TypeError, ValueError):
+                pass
+        pagina += 1
+        time.sleep(0.3)
+    return out
+
+
+def entregas_cvm(anos: list[int]) -> dict:
+    """{código CVM: {data de referência: (data de entrega, 'ITR'|'DFP')}} — primeira versão entregue."""
+    out: dict[int, dict] = {}
+    for t in ("ITR", "DFP"):
+        for ano in anos:
+            try:
+                z = zipfile.ZipFile(io.BytesIO(baixar(URL_CVM_DOC.format(t=t, t2=t.lower(), ano=ano), timeout=180,
+                                                      limite=400_000_000)))
+            except Exception as e:
+                log.info("   CVM %s %s: %s", t, ano, e)
+                continue
+            nome = f"{t.lower()}_cia_aberta_{ano}.csv"
+            if nome not in z.namelist():
+                continue
+            for l in csv.DictReader(io.TextIOWrapper(z.open(nome), encoding="latin-1"), delimiter=";"):
+                try:
+                    cod, ref, rec = int(l["CD_CVM"]), l["DT_REFER"][:10], l["DT_RECEB"][:10]
+                except (KeyError, ValueError, TypeError):
+                    continue
+                atual = out.setdefault(cod, {}).get(ref)
+                if not atual or rec < atual[0]:
+                    out[cod][ref] = (rec, t)
+    return out
+
+
+def _fim_trimestre_seguinte(ref: date) -> date:
+    m = ((ref.month - 1) // 3 + 1) * 3 + 3
+    a = ref.year + (m > 12)
+    m = m - 12 if m > 12 else m
+    return (date(a + (m == 12), 1, 1) if m == 12 else date(a, m + 1, 1)) - timedelta(days=1)
+
+
+def nome_trimestre(ref: date) -> str:
+    return f"{(ref.month - 1) // 3 + 1}T{str(ref.year)[2:]}"
+
+
+def coletar_balancos(acoes: list[dict], hoje: date, agora) -> dict:
+    """Últimos balanços entregues e a data prevista do próximo, por ação."""
+    raizes = {a["t"][:4] for a in acoes}
+    try:
+        cvm_raiz = {c: r for c, r in codigos_cvm_b3().items() if r in raizes}
+    except Exception as e:
+        log.warning("lista de empresas B3: %s", e)
+        cvm_raiz = {}
+    entregas = entregas_cvm([hoje.year - 1, hoje.year]) if cvm_raiz else {}
+    yahoo = {}
+    for a in acoes:
+        if a.get("bal"):
+            yahoo.setdefault(a["t"][:4], (a["bal"], bool(a.get("bal_est"))))
+    out = {}
+    for cod, raiz in cvm_raiz.items():
+        hist = entregas.get(cod) or {}
+        if not hist:
+            continue
+        refs = sorted(hist)
+        ult = date.fromisoformat(refs[-1])
+        prox_ref = _fim_trimestre_seguinte(ult)
+        um_ano = date(prox_ref.year - 1, prox_ref.month, 28 if prox_ref.month == 2 else prox_ref.day).isoformat()
+        tipo = "DFP" if prox_ref.month == 12 else "ITR"
+        if um_ano in hist:
+            prev = date.fromisoformat(hist[um_ano][0]) + timedelta(days=364)   # mesmo dia da semana do ano passado
+            fonte = "estimada pelo ano anterior"
+        else:
+            prev = prox_ref + timedelta(days=90 if tipo == "DFP" else 45)          # prazo da CVM
+            fonte = "prazo da CVM"
+        y = yahoo.get(raiz)
+        if y and abs((date.fromisoformat(y[0]) - prev).days) <= 45:
+            prev, fonte = date.fromisoformat(y[0]), "Yahoo" + (" (estimada)" if y[1] else "")
+        ant = out.get(raiz)
+        reg = {"ref": prox_ref.isoformat(), "tri": nome_trimestre(prox_ref), "tipo": tipo, "d": prev.isoformat(), "fonte": fonte,
+               "ultimos": [{"tri": nome_trimestre(date.fromisoformat(r)), "ref": r, "d": hist[r][0], "tipo": hist[r][1]}
+                           for r in refs[-4:]][::-1]}
+        if not ant or reg["ultimos"][0]["ref"] > ant["ultimos"][0]["ref"]:
+            out[raiz] = reg
+    for raiz, (d, est) in yahoo.items():                    # sem dado da CVM: fica só a data do Yahoo
+        if raiz not in out and d >= hoje.isoformat():
+            out[raiz] = {"d": d, "fonte": "Yahoo" + (" (estimada)" if est else ""), "ultimos": []}
+    log.info("Balanços: %d empresas (%d códigos CVM).", len(out), len(cvm_raiz))
+    if not out:
+        raise RuntimeError("nenhum balanço encontrado")
+    return {"atualizado_em": agora.isoformat(timespec="minutes"), "fonte": "CVM (ITR/DFP) e Yahoo Finance", "itens": out}
+
+
 def gravar_classe(classe: str, itens: list, detalhes: dict, agora) -> None:
     logos = PASTA_DOCS / "logos"
     for it in itens:
@@ -1161,11 +1343,11 @@ def configurar_log():
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Coleta as outras classes de ativos do Radar B3")
-    p.add_argument("--so", help="partes separadas por vírgula: fiis,etfs,exterior,indices,commodities,moedas,rendafixa,tesouro,divida,reservas,agenda,proventos")
+    p.add_argument("--so", help="partes separadas por vírgula: fiis,etfs,exterior,indices,commodities,moedas,rendafixa,tesouro,divida,reservas,agenda,proventos,comunicados,balancos")
     p.add_argument("--sem-logos", action="store_true")
     args = p.parse_args(argv)
     configurar_log()
-    partes = set((args.so or "fiis,etfs,exterior,indices,commodities,moedas,rendafixa,tesouro,divida,reservas,agenda,proventos").split(","))
+    partes = set((args.so or "fiis,etfs,exterior,indices,commodities,moedas,rendafixa,tesouro,divida,reservas,agenda,proventos,comunicados,balancos").split(","))
     agora = datetime.now(FUSO_BR)
     hoje = agora.date()
     erros = 0
@@ -1193,6 +1375,20 @@ def main(argv=None) -> int:
                                                            "fonte": "B3", "mais_antigo": min(datas) if datas else None,
                                                            "itens": itens})
         etapa("Proventos B3", provs)
+    def acoes_site():
+        try:
+            return json.loads((PASTA_DOCS / "dados.json").read_text(encoding="utf-8"))["acoes"]
+        except Exception:
+            return []
+
+    if "comunicados" in partes:
+        def comunicados():
+            raizes = {a["t"][:4] for a in acoes_site()} | {l["ticker"][:4] for l in ler_lista("fiis.csv")}
+            salvar_json(PASTA_MERCADO / "comunicados.json", coletar_comunicados(raizes, hoje, agora))
+        etapa("Comunicados B3", comunicados)
+    if "balancos" in partes:
+        etapa("Calendário de balanços", lambda: salvar_json(PASTA_MERCADO / "balancos.json",
+                                                            coletar_balancos(acoes_site(), hoje, agora)))
     if "rendafixa" in partes:
         etapa("Renda fixa", lambda: salvar_json(PASTA_MERCADO / "rendafixa.json", coletar_renda_fixa(hoje)))
     if "tesouro" in partes:

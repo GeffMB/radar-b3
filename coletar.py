@@ -155,7 +155,19 @@ def montar_acao(base: dict, info: dict) -> dict | None:
         "best": base.get("setor") in SETORES_BEST and t not in FORA_DO_BEST,
         "payout": payout_ok(num(info.get("payoutRatio"))),
         "fin": sem_alav,
+        **data_balanco(info),
     }
+
+
+def data_balanco(info: dict) -> dict:
+    """Próxima divulgação de resultado pelo Yahoo (nem sempre existe; às vezes é estimativa)."""
+    ts = num(info.get("earningsTimestampStart")) or num(info.get("earningsTimestamp"))
+    if not ts:
+        return {}
+    d = datetime.fromtimestamp(ts, FUSO_BR).date()
+    if d < datetime.now(FUSO_BR).date() - timedelta(days=1):
+        return {}
+    return {"bal": d.isoformat(), **({"bal_est": True} if info.get("isEarningsDateEstimate") else {})}
 
 
 def payout_ok(p):
