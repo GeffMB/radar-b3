@@ -9,7 +9,7 @@ const dinheiro = v => { const a = Math.abs(v), s = v < 0 ? "−" : ""; return a 
 const GRUPO = g => g.startsWith("Controlador") ? "Controlador" : g.startsWith("Diretor") ? "Diretoria" : g.startsWith("Conselho de Adm") ? "Conselho de Administração" : g.startsWith("Conselho Fiscal") ? "Conselho Fiscal" : g === "Própria empresa" ? "Própria empresa (recompra)" : "Outros administradores";
 const estado = { grupo: "todos", op: "todos", t: "" };
 let LIMITE = 60;
-let MOV = [], TK = {}, NOME = {};
+let MOV = [], TK = {}, NOME = {}, NOMET = {};
 
 async function main() {
   const [dados, mv, com] = await Promise.all([R.carregar("dados.json"), R.carregar("mercado/movimentos.json"), R.carregar("mercado/comunicados.json")]);
@@ -19,7 +19,7 @@ async function main() {
   for (const a of acoes) {
     const r = a.t.slice(0, 4), liq = (a.vol10 || a.volm || 0) * (a.preco || 0);
     if (!TK[r] || liq > TK[r].liq) TK[r] = { t: a.t, liq };
-    NOME[r] = NOME[r] || a.n;
+    NOME[r] = NOME[r] || a.n; NOMET[a.t] = a.n;
   }
   MOV = mv?.itens || [];
   desenharFoco(com, acoes);
@@ -77,8 +77,8 @@ function desenharSaldo() {
 function desenharFundos(res) {
   if (!res?.itens?.length) { $("fcomp").innerHTML = $("fvend").innerHTML = '<li class="vazio">Sem dados ainda.</li>'; return; }
   const MES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
-  $("n-fc").textContent = `Carteira de ${MES[+res.mes.slice(4) - 1]} de ${res.mes.slice(0, 4)} (a CVM publica com cerca de 1 mês de atraso). Saldo de compras menos vendas dos fundos brasileiros.`;
-  const item = x => `<li><span><a class="tk" href="acao.html?t=${encodeURIComponent(x.t)}">${esc(x.t)}</a> <small>${esc(NOME[x.t.slice(0, 4)] || "")} · ${f0.format(x.aumentaram)} fundos compraram, ${f0.format(x.reduziram)} venderam</small></span><span class="v ${x.vliq >= 0 ? "pos" : "neg"}">${x.vliq > 0 ? "+" : ""}${dinheiro(x.vliq)}</span></li>`;
+  $("n-fc").textContent = `Carteira de ${MES[+res.mes.slice(4) - 1]} de ${res.mes.slice(0, 4)}: o mês mais recente em que a maioria dos fundos já mostrou a carteira (eles podem escondê-la por alguns meses). Saldo de compras menos vendas dos fundos brasileiros, incluindo ETFs.`;
+  const item = x => `<li><span><a class="tk" href="acao.html?t=${encodeURIComponent(x.t)}">${esc(x.t)}</a> <small>${esc(NOMET[x.t] || NOME[x.t.slice(0, 4)] || "")} · ${f0.format(x.aumentaram)} fundos compraram, ${f0.format(x.reduziram)} venderam</small></span><span class="v ${x.vliq >= 0 ? "pos" : "neg"}">${x.vliq > 0 ? "+" : ""}${dinheiro(x.vliq)}</span></li>`;
   $("fcomp").innerHTML = res.itens.filter(x => x.vliq > 0).slice(0, 10).map(item).join("") || '<li class="vazio">Nenhuma.</li>';
   $("fvend").innerHTML = res.itens.filter(x => x.vliq < 0).sort((a, b) => a.vliq - b.vliq).slice(0, 10).map(item).join("") || '<li class="vazio">Nenhuma.</li>';
 }
