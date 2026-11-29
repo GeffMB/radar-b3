@@ -163,6 +163,54 @@ def payout_ok(p):
     return p if p is not None and 0 <= p <= 5 else None
 
 
+# Units (certificados com várias ações): o Yahoo mistura bases (lucro por ação de uma ação com o preço da unit),
+# o que deixa P/L, P/VP e valor de mercado errados. Corrigimos pelas classes irmãs (ON/PN) da mesma empresa.
+UNIDADES = {"TAEE11": 3, "KLBN11": 5, "SAPR11": 5, "SANB11": 2, "BPAC11": 3, "ALUP11": 3, "ENGI11": 5, "IGTI11": 3,
+            "BRBI11": 3, "RNEW11": 5, "TIET11": 5, "CPLE11": 5, "BIDI11": 3, "PPLA11": 3, "GGPS11": 3}
+
+
+def harmonizar_units(acoes: list[dict]) -> None:
+    por_empresa = {}
+    for a in acoes:
+        por_empresa.setdefault(a["t"][:4], []).append(a)
+    for a in acoes:
+        t = a["t"]
+        if not t.endswith("11") or t not in UNIDADES:
+            continue
+        k, preco = UNIDADES[t], a.get("preco")
+        if not preco:
+            continue
+        # irmãs com preço coerente com a composição da unit (descarta classes com cotação parada)
+        irmas = [b for b in por_empresa.get(t[:4], []) if b is not a and b.get("preco") and b.get("lpa") is not None
+                 and abs(preco / (k * b["preco"]) - 1) < 0.25]
+        if irmas:
+            b = max(irmas, key=lambda x: x.get("mc") or 0)
+            a["lpa"] = b["lpa"] * k
+            a["pl"] = preco / a["lpa"] if a["lpa"] else None
+            # P/VP: o Yahoo às vezes calcula o patrimônio por unit e às vezes por ação. Ficamos com a hipótese mais
+            # próxima de P/L × ROE (o mesmo patrimônio visto pelo lucro) e ajustamos a unit e as irmãs juntas.
+            fator = preco / (k * b["preco"])
+            h_unit, h_irma = a.get("pvp"), (b["pvp"] * fator if b.get("pvp") else None)
+            est = b["pl"] * b["roe"] * fator if b.get("pl") and b.get("roe") and b["pl"] > 0 and b["roe"] > 0 else None
+            cands = [h for h in (h_unit, h_irma) if h and h > 0]
+            if cands:
+                pvp = min(cands, key=lambda h: abs(math.log(h / est))) if est else (h_unit or h_irma)
+                a["pvp"] = pvp
+                for c in por_empresa.get(t[:4], []):
+                    if c is not a and c.get("preco") and abs(preco / (k * c["preco"]) - 1) < 0.25:
+                        c["pvp"] = pvp * (k * c["preco"] / preco)
+            if b.get("mc"):
+                a["mc"] = b["mc"] * (preco / (k * b["preco"]))      # valor da empresa no preço da unit
+            a["obs_unit"] = f"Unit = {k} ações; indicadores calculados pela {b['t']}"
+        else:
+            # sem irmã negociada: P/L pelo valor de mercado dividido pelo lucro de 12 meses
+            lucro = (a.get("ml") or 0) * (a.get("receita12m") or 0)
+            if a.get("mc") and lucro:
+                a["pl"] = a["mc"] / lucro
+                a["lpa"] = preco / a["pl"] if a["pl"] else a.get("lpa")
+                a["obs_unit"] = f"Unit = {k} ações; P/L pelo valor de mercado sobre o lucro de 12 meses"
+
+
 def coletar(tickers: list[dict], buscar=buscar_info, pausa=PAUSA_ENTRE_ACOES):
     acoes, falhas = [], []
     for i, base in enumerate(tickers, 1):
@@ -817,6 +865,7 @@ def main(argv=None) -> int:
     log.info("Coletando %d ações...", len(tickers))
     inicio = time.time()
     acoes, falhas = coletar(tickers)
+    harmonizar_units(acoes)
 
     if not acoes:
         log.error("Nenhuma ação coletada. A página anterior foi mantida. Verifique a internet ou atualize o yfinance: pip install -U yfinance")
