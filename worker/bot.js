@@ -103,6 +103,15 @@ export async function buscarNoticias(t, nome, classe, dias = 3) {
   MEMO_NOT.set(chave, { itens, ate: Date.now() + 10 * 60e3 });
   return itens;
 }
+// variação da semana: fechamento de agora contra o fechamento anterior ao começo do período (Yahoo, 5 pregões)
+export async function variacaoSemana(sym) {
+  try {
+    const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=5d&interval=1d`, { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(10000) });
+    const m = (await r.json())?.chart?.result?.[0]?.meta;
+    if (!m?.regularMarketPrice || !m?.chartPreviousClose) return null;
+    return { p: m.regularMarketPrice, v: m.regularMarketPrice / m.chartPreviousClose - 1 };
+  } catch (e) { return null; }
+}
 const quandoBR = ms => { const d = new Date(ms - 3 * 36e5); return `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`; };
 
 // ---------------------------------------------------------------- conversa com o Telegram
@@ -601,6 +610,7 @@ Isto é material de estudo, não é recomendação de compra ou venda.`;
     const todos = pessoas.flatMap(u => u.alertas || []);
     const q = todos.length ? await precos(todos.map(a => a.sym)) : {};
     let ag = null, mercado = null, agendaHoje = null;
+    const cacheSemana = {};
     const seguidos = [...new Set(pessoas.flatMap(u => u.seguindo || []))], infos = {}, noticiasDe = {};
     let qs = {};
     if (seguidos.length && hm >= 600 && hm <= 1110) {
@@ -682,8 +692,46 @@ Isto é material de estudo, não é recomendação de compra ou venda.`;
           await enviar(u.chat, partes.filter(Boolean).join("\n\n")).catch(() => {});
         } else if (provTxt.length || barsiTxt.length) await enviar(u.chat, [...provTxt, ...barsiTxt].join("\n\n")).catch(() => {});
       }
+      // resumo da semana: sexta-feira, 18h–18h09
+      if (u.resumo && br.getUTCDay() === 5 && hm >= 1080 && hm < 1090 && u.ultimoSemanal !== hoje) {
+        u.ultimoSemanal = hoje; mudou = true;
+        try { await enviar(u.chat, await resumoSemana(u, hoje, cacheSemana)); } catch (e) { console.log("semanal:", e.message); }
+      }
       if (mudou) await salvar(u);
     }
+  }
+
+  async function resumoSemana(u, hoje, cache) {
+    const vs = async sym => (cache[sym] ??= await variacaoSemana(sym));
+    const seta = v => v == null ? "•" : v >= 0 ? "🟢" : "🔴";
+    const L = [`📅 Resumo da semana (até ${dataBR(hoje)})`, ""];
+    for (const [n, sym] of [["Ibovespa", "^BVSP"], ["Dólar", "USDBRL=X"], ["S&P 500", "^GSPC"]]) { const x = await vs(sym); if (x) L.push(`${seta(x.v)} ${n}: ${u.simples ? (x.v >= 0 ? "subiu " : "caiu ") + nf(Math.abs(x.v * 100), 1) + "%" : sinal(x.v, 1)} na semana`); }
+    const seg = [...new Set(u.seguindo || [])];
+    if (seg.length) {
+      const linhas = [];
+      for (const t of seg) { const x = await achar(t).catch(() => null); if (!x?.sym) continue; const w = await vs(x.sym); if (w) linhas.push([w.v, `${seta(w.v)} ${t}: ${u.simples ? (w.v >= 0 ? "subiu " : "caiu ") + nf(Math.abs(w.v * 100), 1) + "%" : sinal(w.v, 1)} · ${nf(w.p, w.p < 1 ? 4 : 2)}`]); }
+      if (linhas.length) L.push("", u.simples ? "⭐ Suas ações na semana:" : "⭐ Seguidas na semana:", ...linhas.sort((a, b) => b[0] - a[0]).map(x => x[1]));
+    }
+    // próxima semana: proventos das seguidas e eventos de alto impacto
+    const ini = new Date(hoje + "T12:00:00Z"); ini.setUTCDate(ini.getUTCDate() + 3);
+    const fim = new Date(ini); fim.setUTCDate(fim.getUTCDate() + 4);
+    const a = ini.toISOString().slice(0, 10), b = fim.toISOString().slice(0, 10);
+    if (seg.length) {
+      const pv = (await site("mercado/proventos.json")).itens || {}, P = [];
+      for (const t of seg) for (const [dc, pg, v, tipo] of pv[t] || []) {
+        if (dc >= a && dc <= b) P.push(`📌 ${t}: data com em ${dataBR(dc)} (${tipo || "provento"} de R$ ${nf(v, 4)})`);
+        if (pg && pg >= a && pg <= b) P.push(`💰 ${t}: pagamento em ${dataBR(pg)} (R$ ${nf(v, 4)} por ação)`);
+      }
+      if (P.length) L.push("", "Proventos da próxima semana:", ...P);
+    }
+    try {
+      const ag = await site("mercado/agenda.json");
+      const ev = (ag.eventos || []).filter(e => e.d >= a && e.d <= b && (e.imp || 1) >= 3).slice(0, 8);
+      if (ev.length) L.push("", "🗓️ Destaques da próxima semana:", ...ev.map(e => `${e.pais === "EUA" ? "🇺🇸" : "🇧🇷"} ${dataBR(e.d).slice(0, 5)} ${e.h || ""} ${e.n}`));
+    } catch (e) {}
+    if ((u.alertas || []).length) L.push("", `🔔 ${u.alertas.length} alerta(s) ligado(s).`);
+    L.push("", "Bom fim de semana! 🙂");
+    return L.join("\n");
   }
 
   // avisos do site cujo código foi ligado a este bot (/ligar) também chegam aqui
