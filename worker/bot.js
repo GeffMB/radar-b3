@@ -712,7 +712,7 @@ Isto é material de estudo, não é recomendação de compra ou venda.`;
     let comunic = null;
     const raizesSeg = new Set(pessoas.filter(u => u.comunicados !== false).flatMap(u => (u.seguindo || []).filter(t => /^[A-Z]{4}\d{1,2}$/.test(t)).map(t => t.slice(0, 4))));
     if (raizesSeg.size && hm >= 480 && hm <= 1200 && hm % 15 < 5) {
-      try { comunic = (await comunicadosB3("", 1)).filter(c => raizesSeg.has(c.raiz) && c.n >= 2 && c.quando > quando - 6 * 36e5); }
+      try { comunic = (await comunicadosB3("", 4)).filter(c => raizesSeg.has(c.raiz) && c.n >= 2 && c.quando > quando - 80 * 36e5); }   // 80 h: pega o que saiu à noite e no fim de semana
       catch (e) { console.log("comunicados:", e.message); }
     }
     let dadosSite = null;
