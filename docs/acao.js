@@ -119,6 +119,7 @@ function render(a, det, pares, dados){
   </div>
   ${(a.alertas||[]).length? `<div class="alertas" role="note"><b>Dados para conferir</b><ul>${a.alertas.map(x=>`<li>${esc(x.m)}</li>`).join("")}</ul><span class="small">Os números vêm do Yahoo Finance. Antes de usar, compare com o RI da empresa ou com o balanço na CVM.</span></div>` : ""}
   <div class="cards">${IND.map(i=>cardHTML(i,a,pares)).join("")}</div>
+  <section class="panel" id="placar" aria-labelledby="t-placar"></section>
   <section class="panel bz" id="bz" aria-labelledby="t-bz"></section>`;
 
   if (!det) {
@@ -221,7 +222,20 @@ function tabelaProventos(det){
 }
 
 // Painel do método Barsi: preço-teto, número mágico e checklist dos critérios
+function desenharPlacar(a){
+  const el = $("placar"); if (!el) return;
+  const p = R.placar(a), cor = p.n >= 8 ? "a" : p.n >= 6 ? "b" : p.n >= 4 ? "c" : "d";
+  const frase = p.n >= 8 ? "Muitos sinais favoráveis" : p.n >= 6 ? "Mais sinais favoráveis do que contra" : p.n >= 4 ? "Sinais divididos" : "Poucos sinais favoráveis";
+  el.innerHTML = `<div class="ph"><div><h2 id="t-placar">Placar de sinais</h2><p class="note">Um ponto por critério atendido. Resume o que o site mostra; não é recomendação.</p></div></div>
+    <div class="placar-wrap">
+      <div class="placar-nota ${cor}" role="img" aria-label="Nota ${p.n} de 10"><b>${p.n}</b><span>de 10</span></div>
+      <div><p class="placar-frase">${frase}${p.sem ? ` · ${p.sem} ${p.sem === 1 ? "critério" : "critérios"} sem dado` : ""}</p>
+      <ul class="placar-itens">${p.itens.map(i => `<li class="${i.ok === true ? "ok" : i.ok === false ? "no" : "nd"}"><span aria-hidden="true">${i.ok === true ? "✓" : i.ok === false ? "✕" : "–"}</span>${esc(i.rot)}</li>`).join("")}</ul></div>
+    </div>`;
+}
+
 function desenharBarsi(a, det){
+  desenharPlacar(a);
   const el = $("bz"); if (!el) return;
   const alvo = R.dyAlvo(), b = R.barsi(a, alvo), c = b.crit;
   const alvoTxt = R.nf(1).format(alvo*100).replace(",0","");

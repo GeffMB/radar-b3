@@ -12,7 +12,7 @@ const CHEV = '<svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentC
 /* ---------- método Barsi: preço-teto e desconto de cada ação (dependem do DY desejado) ---------- */
 function calcBarsi() {
   const alvo = R.dyAlvo();
-  DATA.forEach(o => { const b = R.barsi(o, alvo); o.teto = b.teto; o.desc = b.desconto; o.dy5 = b.dy5; o.bz = b; });
+  DATA.forEach(o => { const b = R.barsi(o, alvo); o.teto = b.teto; o.desc = b.desconto; o.dy5 = b.dy5; o.bz = b; o.nota = R.placar(o, alvo).n; });
 }
 calcBarsi();
 
@@ -161,6 +161,7 @@ const COLS = [
   { k: "pvp", l: "P/VP", dir: 1 },
   { k: "dy", l: "DY 12m", dir: -1 },
   { k: "desc", l: "Preço-teto", dir: -1, t: "Média dos proventos de 5 anos ÷ DY desejado. Ordena pelo desconto da cotação até o teto." },
+  { k: "nota", l: "Placar", dir: -1, t: "Nota de 0 a 10: um ponto por critério (Barsi, margem até o teto, DY, lucro, ROE, dívida, P/L e P/VP). Detalhes na página da ação." },
   { k: "reg", l: "Anos c/ proventos", dir: -1, t: "Em quantos dos últimos 10 anos completos a ação pagou proventos" },
   { k: "roe", l: "ROE", dir: -1 },
   { k: "ml", l: "Mg. líquida", dir: -1 },
@@ -171,6 +172,7 @@ const COLS = [
 ];
 const RANKS = [
   { id: "teto", l: "Abaixo do preço-teto", sort: ["desc", -1], only: o => o.desc != null && o.desc >= 0 },
+  { id: "nota", l: "Melhor placar", sort: ["nota", -1] },
   { id: "dy", l: "Maiores DY", sort: ["dy", -1] },
   { id: "pl", l: "Menores P/L", sort: ["pl", 1], only: o => o.pl > 0 },
   { id: "pvp", l: "Menores P/VP", sort: ["pvp", 1], only: o => o.pvp > 0 },
@@ -276,6 +278,7 @@ function cell(k, o) {
       return v > 3 ? `<span class="pill bad">${f1.format(v)}x</span>` : v > 2 ? `<span class="pill warn">${f1.format(v)}x</span>` : f1.format(v) + "x";
     case "rt12": return v == null ? '<span class="na">–</span>' : `<span class="${v > 0 ? "pos" : v < 0 ? "neg" : "na"}" title="Só cotação: ${sinal(o.var12)}">${sinal(v)}</span>`;
     case "receita12m": case "mc": return big(v);
+    case "nota": return `<span class="nota n${o.nota >= 8 ? "a" : o.nota >= 6 ? "b" : o.nota >= 4 ? "c" : "d"}">${o.nota}</span>`;
     case "desc": if (o.teto == null) return '<span class="na" title="Menos de 5 anos completos de histórico">–</span>';
       return `${brl(o.teto)}<span class="sub ${v >= 0 ? "pos" : "neg"}">${v >= 0 ? pct(v, 0) + " abaixo" : pct(-v, 0) + " acima"}</span>`;
     case "reg": if (o.regb == null) return '<span class="na">–</span>';

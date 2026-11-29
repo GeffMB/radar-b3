@@ -294,6 +294,25 @@
     });
   }
 
+  // ---------------------------------------------------------------- placar de sinais (0 a 10)
+  // Dez critérios simples, um ponto cada. O mesmo cálculo existe no bot do Telegram (worker/bot.js).
+  function placar(o, alvo = dyAlvo()) {
+    const b = barsi(o, alvo), c = b.crit;
+    const itens = [
+      ["best", "Setor perene (BEST)", c.best],
+      ["reg", "Paga proventos com regularidade", c.reg],
+      ["teto", "Cotação abaixo do preço-teto", c.teto],
+      ["margem", "Margem de segurança de 20% ou mais até o teto", b.desconto == null ? null : b.desconto >= 0.2],
+      ["dy", `DY de 12 meses de pelo menos ${nf(1).format(alvo * 100).replace(",0", "")}%`, o.dy == null ? null : o.dy >= alvo],
+      ["lucro", "Lucro consistente", c.lucro],
+      ["roe", "ROE de 10% ou mais", o.roe == null ? null : o.roe >= 0.10],
+      ["divida", "Dívida controlada", c.divida],
+      ["pl", "P/L entre 0 e 15", o.pl == null ? null : o.pl > 0 && o.pl <= 15],
+      ["pvp", "P/VP de até 1,5", o.pvp == null ? null : o.pvp > 0 && o.pvp <= 1.5],
+    ].map(([k, rot, ok]) => ({ k, rot, ok }));
+    return { n: itens.filter(i => i.ok === true).length, sem: itens.filter(i => i.ok == null).length, itens };
+  }
+
   // ---------------------------------------------------------------- avisos de preço
   // Ficam neste navegador (localStorage). Com a página aberta, são conferidos a cada minuto e avisam por
   // notificação do navegador. Com o celular ligado (app ntfy), uma cópia vai para o servidor do site,
@@ -473,5 +492,5 @@
     return { teto, desconto, dy5: o.pm5 && o.preco ? o.pm5 / o.preco : null, crit, ok, limiteDiv: limiteDivida(o) };
   }
 
-  window.R = { avisosLista, novoAviso, removerAviso, sincronizarAvisos, janelaAviso, canalNtfy, conferirAvisos, sugerir, procurar, sem, buscaDados, simbolo, cotacoesAgora, aplicarCotacao, aoVivo, rotuloVivo, dyAlvo, definirDyAlvo, barsi, nf, f0, f1, f2, esc, pct, sinal, brl, big, numero, logo, spark, ligarBusca, tickerOk, idOk, icone, CATS, linkAtivo, carregar };
+  window.R = { placar, avisosLista, novoAviso, removerAviso, sincronizarAvisos, janelaAviso, canalNtfy, conferirAvisos, sugerir, procurar, sem, buscaDados, simbolo, cotacoesAgora, aplicarCotacao, aoVivo, rotuloVivo, dyAlvo, definirDyAlvo, barsi, nf, f0, f1, f2, esc, pct, sinal, brl, big, numero, logo, spark, ligarBusca, tickerOk, idOk, icone, CATS, linkAtivo, carregar };
 })();

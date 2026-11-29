@@ -43,6 +43,14 @@ function barsi(o, alvo) {    // mesma regra do site (docs/comum.js)
   return { teto, desconto, crit, ok };
 }
 
+// placar de sinais (0 a 10): o mesmo cálculo do site (docs/comum.js)
+function placar(o, alvo) {
+  const b = barsi(o, alvo), c = b.crit;
+  const itens = [c.best, c.reg, c.teto, b.desconto == null ? null : b.desconto >= 0.2, o.dy == null ? null : o.dy >= alvo, c.lucro,
+    o.roe == null ? null : o.roe >= 0.10, c.divida, o.pl == null ? null : o.pl > 0 && o.pl <= 15, o.pvp == null ? null : o.pvp > 0 && o.pvp <= 1.5];
+  return itens.filter(x => x === true).length;
+}
+
 // acha o ativo pelo código (ou pelo nome, sem acento) em todas as classes do site
 async function achar(texto) {
   const q = sem(texto).trim(), qt = q.replace(/[^A-Z0-9^=.-]/g, "");
@@ -208,7 +216,7 @@ Material de estudo, não é recomendação de investimento.`;
     if (classe === "acoes") {
       const f = a.preco ? p / a.preco : 1, b = barsi({ ...a, preco: p }, est.alvo);
       L.push("", `${a.setor}`, `P/L ${nf(a.pl * f, 1)} · P/VP ${nf(a.pvp * f, 2)} · DY 12m ${pct(a.dy / f)}`, `ROE ${pct(a.roe)} · Margem ${pct(a.ml)}${a.fin ? "" : " · Dív.líq/EBITDA " + nf(a.dle, 1) + "x"}`);
-      L.push("", `Preço-teto ${R$(b.teto)} (DY ${pct(est.alvo, 0)})${b.desconto != null ? ` — ${pct(Math.abs(b.desconto), 0)} ${b.desconto >= 0 ? "abaixo" : "acima"} do teto` : ""}`, b.ok ? "✅ Passa em todos os critérios do Barsi" : "Barsi: não passa em todos os critérios (/teto " + a.t + ")");
+      L.push("", `Preço-teto ${R$(b.teto)} (DY ${pct(est.alvo, 0)})${b.desconto != null ? ` — ${pct(Math.abs(b.desconto), 0)} ${b.desconto >= 0 ? "abaixo" : "acima"} do teto` : ""}`, b.ok ? "✅ Passa em todos os critérios do Barsi" : "Barsi: não passa em todos os critérios (/teto " + a.t + ")", `Placar de sinais: ${placar({ ...a, preco: p, pl: a.pl * f, pvp: a.pvp * f, dy: a.dy != null ? a.dy / f : null }, est.alvo)}/10`);
     } else if (classe === "fiis") {
       L.push("", `${a.seg || "FII"} · DY 12m ${pct(a.dy)} · P/VP ${nf(a.pvp, 2)}`, a.ult_prov ? `Último rendimento: R$ ${nf(a.ult_prov.v, 4)} em ${dataBR(a.ult_prov.d)}` : "");
     }
@@ -335,7 +343,7 @@ Material de estudo, não é recomendação de investimento.`;
         const z = q[sym], p = z?.p > 0 ? z.p : a.preco, vd = z?.pc > 0 ? z.p / z.pc - 1 : a.var;
         const hoje = vd == null ? "" : vd > 0.0005 ? ` · hoje subiu ${nf(vd * 100, 1)}% 🟢` : vd < -0.0005 ? ` · hoje caiu ${nf(-vd * 100, 1)}% 🔴` : " · hoje estável";
         let extra = "";
-        if (classe === "acoes") { const b = barsi({ ...a, preco: p }, u.alvo); if (b.teto) extra = `\n   Barsi: ${b.ok ? "✅ passa" : "❌ não passa"} · ${b.desconto >= 0 ? nf(b.desconto * 100, 0) + "% abaixo" : nf(-b.desconto * 100, 0) + "% acima"} do teto`; }
+        if (classe === "acoes") { const b = barsi({ ...a, preco: p }, u.alvo); extra = `\n   Nota do Radar: ${placar(a, u.alvo)} de 10`; if (b.teto) extra += `\n   Barsi: ${b.ok ? "✅ passa" : "❌ não passa"} · ${b.desconto >= 0 ? nf(b.desconto * 100, 0) + "% abaixo" : nf(-b.desconto * 100, 0) + "% acima"} do teto`; }
         else if (classe === "fiis" && a.ult_prov) extra = `\n   Último rendimento: R$ ${nf(a.ult_prov.v, 2)} por cota`;
         S.push("", `${nomeCurto(a.n) || a.n} (${a.t})\n   R$ ${nf(p, p < 1 ? 4 : 2)}${hoje}${extra}`);
       }
@@ -349,7 +357,7 @@ Material de estudo, não é recomendação de investimento.`;
       let linha = `${cor} ${a.t} ${un}${nf(p, p < 1 ? 4 : 2)} (${sinal(vd)})`;
       if (classe === "acoes") {
         const b = barsi({ ...a, preco: p }, u.alvo), f = a.preco ? p / a.preco : 1;
-        linha += `\n    DY 12m ${pct(a.dy != null ? a.dy / f : null)} · teto ${R$(b.teto)}${b.desconto != null ? ` (${pct(Math.abs(b.desconto), 0)} ${b.desconto >= 0 ? "abaixo" : "acima"})` : ""} · Barsi ${b.ok ? "✅" : "❌"}`;
+        linha += `\n    DY 12m ${pct(a.dy != null ? a.dy / f : null)} · teto ${R$(b.teto)}${b.desconto != null ? ` (${pct(Math.abs(b.desconto), 0)} ${b.desconto >= 0 ? "abaixo" : "acima"})` : ""} · Barsi ${b.ok ? "✅" : "❌"} · placar ${placar(a, u.alvo)}/10`;
       } else if (classe === "fiis") linha += `\n    DY 12m ${pct(a.dy)} · P/VP ${nf(a.pvp, 2)}`;
       L.push("", linha);
     }
@@ -399,11 +407,16 @@ Material de estudo, não é recomendação de investimento.`;
     est.barsiOk = agora;
     if (!antes) return [];
     const entrou = agora.filter(t => !antes.includes(t)), saiu = antes.filter(t => !agora.includes(t));
+    // placar das ações seguidas: avisa quando muda 2 pontos ou mais
+    const notas = {}, mudNotas = [];
+    for (const t of new Set(est.seguindo || [])) { const a = d.acoes.find(x => x.t === t); if (a) notas[t] = placar(a, est.alvo); }
+    for (const [t, n] of Object.entries(notas)) { const v = (est.placarVisto || {})[t]; if (v != null && Math.abs(n - v) >= 2) mudNotas.push(`🏅 ${t}: placar ${n > v ? "subiu" : "caiu"} de ${v} para ${n} (de 10)`); }
+    est.placarVisto = notas;
     const marca = t => est.seguindo.includes(t) ? "⭐" : "";
     const L = [];
     if (entrou.length) L.push(`✅ Entraram no Barsi: ${entrou.map(t => marca(t) + t).join(", ")}`);
     if (saiu.length) L.push(`❌ Saíram do Barsi: ${saiu.map(t => marca(t) + t).join(", ")}`);
-    return L;
+    return L.concat(mudNotas);
   }
 
   // ---------------------------------------------------------------- modo simples (linguagem do dia a dia, botões com palavras)
@@ -453,7 +466,8 @@ Isto é material de estudo, não é recomendação de compra ou venda.`;
         L.push(b.desconto >= 0 ? `O preço está ${nf(b.desconto * 100, 0)}% abaixo do teto.` : `O preço está ${nf(-b.desconto * 100, 0)}% acima do teto (cara pelo método).`);
         L.push(b.ok ? "✅ Passa em todos os critérios do Barsi." : "❌ Não passa em todos os critérios do Barsi.");
       }
-      void f;
+      const nota = placar({ ...a, preco: p, pl: a.pl != null ? a.pl * f : null, pvp: a.pvp != null ? a.pvp * f : null, dy: a.dy != null ? a.dy / f : null }, u.alvo);
+      L.push("", `🏅 Nota do Radar: ${nota} de 10 (${nota >= 8 ? "muitos sinais bons" : nota >= 6 ? "mais sinais bons do que ruins" : nota >= 4 ? "sinais divididos" : "poucos sinais bons"})`);
     } else if (classe === "fiis") {
       if (a.ult_prov) L.push("", `💰 Último rendimento: R$ ${nf(a.ult_prov.v, 2)} por cota em ${dataBR(a.ult_prov.d)}.`);
       if (a.dy) L.push(`Em 12 meses rendeu cerca de ${nf(a.dy * 100, 1)}% do preço em rendimentos.`);
