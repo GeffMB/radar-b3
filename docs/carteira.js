@@ -44,6 +44,7 @@ async function main() {
   document.addEventListener("radar:tema", desenhar);
   document.addEventListener("radar:dy-alvo", desenhar);
   desenhar();
+  if ((typeof Operacoes !== "undefined")) Operacoes.iniciar();
   configurarAssistente();
   // cotações ao vivo dos ativos da carteira (a cada minuto, com a aba visível)
   const vivo = async () => {
@@ -83,7 +84,7 @@ function editar(e) {
 }
 
 function exportar() {
-  const blob = new Blob([JSON.stringify({ app: "radar-b3", versao: 1, exportado_em: new Date().toISOString(), posicoes: POS }, null, 2)], { type: "application/json" });
+  const blob = new Blob([JSON.stringify({ app: "radar-b3", versao: 1, exportado_em: new Date().toISOString(), posicoes: POS, operacoes: (typeof Operacoes !== "undefined") ? Operacoes.exportar() : [] }, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = `carteira-radar-b3-${new Date().toISOString().slice(0, 10)}.json`;
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -91,13 +92,15 @@ function exportar() {
 
 function importar(e) {
   const f = e.target.files?.[0]; if (!f) return;
-  if (f.size > 200000) return aviso("Arquivo grande demais para ser uma carteira exportada pelo site.");
+  if (f.size > 3000000) return aviso("Arquivo grande demais para ser uma carteira exportada pelo site.");
   f.text().then(txt => {
     const d = JSON.parse(txt);
     const lista = (Array.isArray(d) ? d : d.posicoes || []).map(p => ({ t: String(p.t || "").toUpperCase().replace(/[^A-Z0-9]/g, ""), q: +p.q, pm: +p.pm }))
       .filter(p => R.idOk(p.t) && p.q > 0 && p.q < 1e9 && p.pm > 0 && p.pm < 1e7);
     if (!lista.length) throw new Error("vazio");
-    POS = lista; gravar(); desenhar(); aviso(`Carteira importada: ${lista.length} ativos.`);
+    POS = lista; gravar(); desenhar();
+    const nOps = (typeof Operacoes !== "undefined") && Array.isArray(d.operacoes) ? Operacoes.importar(d.operacoes) : 0;
+    aviso(`Carteira importada: ${lista.length} ativos${nOps ? ` e ${nOps} operações` : ""}.`);
   }).catch(() => aviso("Não reconheci esse arquivo. Use um arquivo gerado pelo botão Exportar.")).finally(() => { e.target.value = ""; });
 }
 

@@ -89,10 +89,12 @@ function desenharComunicados(a, com, bal){
   const link = id => (com?.link || "").replace("{id}", encodeURIComponent(id));
   el.innerHTML = `<div class="ph"><div><h2 id="t-com">Comunicados e balanços</h2><p class="note">Fatos relevantes, comunicados e avisos que a empresa publicou na B3 nos últimos 45 dias.</p></div></div>
     ${bloco}
-    ${itens.length ? `<ul class="com-lista">${itens.slice(0,15).map(x => `<li class="n${x.n}"><span class="com-d">${dt(x.d)}</span><span aria-hidden="true">${icone(x.n)}</span>
-      <a href="${link(x.id)}" target="_blank" rel="noopener noreferrer">${esc(x.t)}${x.ref ? ` <span class="na">${esc(x.ref)}</span>` : ""}</a>${x.n === 3 ? ' <span class="tag bad">fato relevante</span>' : ""}</li>`).join("")}</ul>
-      ${itens.length > 15 ? `<p class="small">Mostrando 15 de ${itens.length}.</p>` : ""}` : '<p class="small">Nenhum comunicado nos últimos 45 dias.</p>'}
+    ${itens.length ? `<ul class="com-lista">${itens.map((x, i) => `<li class="n${x.n}"${i >= 10 ? " hidden" : ""}><span class="com-d">${dt(x.d)}</span><span aria-hidden="true">${icone(x.n)}</span>
+      <a href="${link(x.id)}" target="_blank" rel="noopener noreferrer">${esc(x.t)}${x.ref ? ` <span class="na">${esc(x.ref)}</span>` : ""}</a></li>`).join("")}</ul>
+      ${itens.length > 10 ? `<button type="button" class="btn" id="com-mais">Ver todos (${itens.length})</button>` : ""}` : '<p class="small">Nenhum comunicado nos últimos 45 dias.</p>'}
     <p class="small">Fonte: Plantão de Notícias da B3 e CVM. O link abre o documento no site da B3.</p>`;
+  const mais = $("com-mais");
+  if (mais) mais.onclick = () => { el.querySelectorAll(".com-lista li[hidden]").forEach(li => li.hidden = false); mais.remove(); };
 }
 
 function cardHTML(ind, a, pares){
