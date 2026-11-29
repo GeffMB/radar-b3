@@ -1275,6 +1275,7 @@ def coletar_balancos(acoes: list[dict], hoje: date, agora) -> dict:
 
 
 # ---------------------------------------------------------------- movimentos de controladores, diretores e da própria empresa (CVM, art. 11)
+MOV_MERCADO = {"Compra à vista", "Venda à vista", "Compra", "Venda", "Compra à termo", "Venda à termo"}
 URL_VLMO = "https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/VLMO/DADOS/vlmo_cia_aberta_{ano}.zip"
 
 
@@ -1316,8 +1317,8 @@ def coletar_movimentos(raizes: set, hoje: date, agora, dias=200) -> dict:
                 continue
             mov = (l.get("Tipo_Movimentacao") or "").strip()
             cont_m[mov] += 1
-            if not mov or mov.lower().startswith("saldo"):
-                continue
+            if mov not in MOV_MERCADO or (l.get("Tipo_Ativo") or "").strip() not in ("Ações", "Units"):
+                continue                                # só compras e vendas em bolsa (fora: posse, planos de ações, aluguel…)
             q = br_num(l.get("Quantidade")) or num(l.get("Quantidade"))
             if not q or q <= 0:
                 continue

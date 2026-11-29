@@ -63,11 +63,35 @@ async function main(){
   try { det = await fetch(`acoes/${a.t}.json`,{cache:"no-cache"}).then(r=> r.ok? r.json() : null); } catch(e){}
   const pb3 = await R.carregar("mercado/proventos.json");
   B3PROV = pb3?.itens?.[a.t] || null;
-  const [com, bal] = await Promise.all([R.carregar("mercado/comunicados.json"), R.carregar("mercado/balancos.json")]);
+  const [com, bal, mov] = await Promise.all([R.carregar("mercado/comunicados.json"), R.carregar("mercado/balancos.json"), R.carregar("mercado/movimentos.json")]);
 
   const pares = acoes.filter(x=>x.setor===a.setor);
   render(a, det, pares, dados);
   desenharComunicados(a, com, bal);
+  desenharMovimentos(a, mov, com);
+}
+
+// Movimentos grandes: controladores e diretores (CVM), participações de 5% (B3) e volume do dia
+function desenharMovimentos(a, mov, com){
+  const el = $("mov"); if (!el) return;
+  const raiz = a.t.slice(0,4), L = (mov?.itens || []).filter(m => m.raiz === raiz);
+  const part = (com?.itens?.[raiz] || []).filter(x => /participacao acionaria/i.test(x.t));
+  const ratio = a.vol > 0 && a.volm > 0 ? a.vol / a.volm : null;
+  if (!L.length && !part.length && ratio == null) { el.remove(); return; }
+  const MES = ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"], mesTxt = ym => `${MES[+ym.slice(5,7)-1]}/${ym.slice(2,4)}`;
+  const din = v => { const x = Math.abs(v), s = v < 0 ? "−" : ""; return x >= 1e9 ? `${s}R$ ${f2.format(x/1e9)} bi` : x >= 1e6 ? `${s}R$ ${f2.format(x/1e6)} mi` : x >= 1e3 ? `${s}R$ ${R.f0.format(x/1e3)} mil` : `${s}R$ ${R.f0.format(x)}`; };
+  const grupo = g => g.startsWith("Controlador") ? "Controlador" : g === "Própria empresa" ? "Própria empresa" : "Diretores e conselhos";
+  const porMes = {};
+  for (const m of L) { const k = m.ref, g = grupo(m.grupo); (porMes[k] ||= {}); (porMes[k][g] ||= { c: 0, v: 0 }); porMes[k][g][m.op === "C" ? "c" : "v"] += m.vol; }
+  const meses = Object.keys(porMes).sort().reverse().slice(0, 6);
+  const linkCom = x => (com?.link || "").replace("{id}", encodeURIComponent(x.id)).replace("{data}", encodeURIComponent(x.d.slice(0,10)));
+  el.innerHTML = `<div class="ph"><div><h2 id="t-mov">🐋 Movimentos grandes</h2><p class="note">O que controladores e diretores fizeram com as ações da empresa, quem passou de 5% e se o volume está fora do normal.</p></div><a class="btn" href="movimentos.html?t=${encodeURIComponent(raiz)}">Ver detalhes</a></div>
+    ${ratio != null ? `<p class="mv-vol">Volume no último pregão: <b>${R.nf(1).format(ratio)}×</b> a média de 3 meses${ratio >= 2 ? ' <span class="tag bad">fora do normal</span>' : ratio < 0.5 ? " (bem abaixo do normal)" : ""}</p>` : ""}
+    ${meses.length ? `<div class="tablebox"><table class="ctab mv-acao"><thead><tr><th>Mês</th><th>Quem</th><th>Comprou</th><th>Vendeu</th><th>Saldo</th></tr></thead><tbody>
+      ${meses.flatMap(k => Object.entries(porMes[k]).map(([g, x], i) => `<tr><td>${i ? "" : mesTxt(k)}</td><td style="text-align:left">${g}</td><td>${x.c ? din(x.c) : "–"}</td><td>${x.v ? din(x.v) : "–"}</td><td class="${x.c - x.v >= 0 ? "pos" : "neg"}"><b>${x.c - x.v > 0 ? "+" : ""}${din(x.c - x.v)}</b></td></tr>`)).join("")}
+      </tbody></table></div>` : '<p class="small">Nenhuma compra ou venda de controladores e diretores informada nos últimos meses.</p>'}
+    ${part.length ? `<p class="small"><b>Participações relevantes (45 dias):</b> ${part.slice(0,6).map(x => `<a href="${linkCom(x)}" target="_blank" rel="noopener noreferrer">${/aquisi/i.test(x.t) ? "aumento" : "redução"} em ${dataBR(x.d.slice(0,10))}</a>`).join(" · ")}</p>` : ""}
+    <p class="small">Fontes: CVM (informe mensal de controladores e administradores, que chega até o dia 10 do mês seguinte) e B3.</p>`;
 }
 
 // Comunicados da empresa (Plantão de Notícias da B3) e calendário de balanços
@@ -150,7 +174,8 @@ function render(a, det, pares, dados){
   <div class="cards">${IND.map(i=>cardHTML(i,a,pares)).join("")}</div>
   <section class="panel" id="placar" aria-labelledby="t-placar"></section>
   <section class="panel bz" id="bz" aria-labelledby="t-bz"></section>
-  <section class="panel" id="com" aria-labelledby="t-com"></section>`;
+  <section class="panel" id="com" aria-labelledby="t-com"></section>
+  <section class="panel" id="mov" aria-labelledby="t-mov"></section>`;
 
   if (!det) {
     html += `<div class="msg">O histórico de cotação e proventos de ${a.t} ainda não foi coletado. Ele aparece depois da próxima coleta diária.</div>`;

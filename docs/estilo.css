@@ -279,3 +279,5 @@ footer.site p{margin:0;max-width:95ch}
 .com-lista li.n1{opacity:.8}
 .com-d{color:var(--muted);font-variant-numeric:tabular-nums;font-size:13px}
 @media (max-width:560px){.com-lista li{grid-template-columns:1fr;gap:0}.com-lista li>span[aria-hidden]{display:none}}
+.mv-vol{margin:0;font-size:15px}
+.mv-acao{--tmin:520px}

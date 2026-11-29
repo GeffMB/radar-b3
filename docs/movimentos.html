@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://radar-assistente.gefersonmarques.workers.dev; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
+<meta name="referrer" content="no-referrer">
+<title>Movimentos grandes · Radar B3</title>
+<link rel="stylesheet" href="vendor/fonts.css">
+<link rel="icon" href="icones/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="icones/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icones/apple-touch-icon.png">
+<meta name="theme-color" content="#2F6F74">
+<link rel="stylesheet" href="estilo.css">
+<script src="tema.js"></script>
+<link rel="stylesheet" href="componentes.css">
+<style>
+/* Movimentos grandes: quem comprou e vendeu muito (controladores, diretores, grandes investidores) e volume fora do normal */
+.mv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px}
+.mv-grid .panel{align-content:start}
+.mv-lista{list-style:none;margin:0;padding:0}
+.mv-lista li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px;align-items:center}
+.mv-lista li:last-child{border-bottom:0}
+.mv-lista .tk{font-weight:700;color:var(--ink);text-decoration:none}
+.mv-lista .tk:hover{text-decoration:underline}
+.mv-lista small{display:block;color:var(--muted);font-size:12.5px}
+.mv-lista .v{font-family:var(--font-num);font-weight:700;text-align:right;white-space:nowrap}
+.mv-lista .v small{font-weight:500}
+.chip{display:inline-block;font-size:11.5px;font-weight:700;border-radius:6px;padding:1px 6px;margin-right:4px}
+.chip.C{background:color-mix(in srgb,var(--good) 18%,transparent);color:var(--good)}
+.chip.V{background:color-mix(in srgb,var(--bad) 15%,transparent);color:var(--bad)}
+.filtros{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.filtros input{font:inherit;font-size:14px;border:1px solid var(--line);border-radius:10px;padding:7px 10px;background:var(--surface);color:var(--ink);width:140px;text-transform:uppercase}
+.mvtab{--tmin:760px}
+.mvtab td{font-size:13.5px}
+.vazio{color:var(--muted);font-size:14px;padding:6px 0}
+.ratio{font-family:var(--font-num);font-weight:800}
+</style>
+</head>
+<body>
+
+</head>
+<body>
+<header class="topbar"><div class="in">
+  <a class="brand" href="./" aria-label="Radar B3, início">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--accent)"/><path d="M9 23a10 10 0 0 1 14-14" fill="none" stroke="var(--accent-ink)" stroke-width="2.2" stroke-linecap="round" opacity=".55"/><path d="M12.5 21a5.5 5.5 0 0 1 8-8" fill="none" stroke="var(--accent-ink)" stroke-width="2.2" stroke-linecap="round"/><circle cx="21.5" cy="10.5" r="2.4" fill="var(--accent-2)"/><circle cx="10" cy="22" r="1.8" fill="var(--accent-ink)"/></svg>
+    <span>Radar <b>B3</b></span></a>
+  <nav class="nav" data-atual="movimentos" aria-label="Principal"><a href="./">Ações</a><a href="mercado.html?c=fiis">FIIs</a><a href="comparar.html">Comparar</a></nav>
+  <form class="jump" id="jump" role="search"><input id="jump-t" list="jump-lista" placeholder="Buscar: PETR4, MXRF11, AAPL…" aria-label="Buscar ativo" autocomplete="off"><datalist id="jump-lista"></datalist></form>
+  <button class="tema" id="tema" type="button" aria-label="Usar modo escuro"><svg class="lua" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="sol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></svg></button>
+</div></header>
+<main class="wrap" id="main">
+  <section class="intro">
+    <span class="eyebrow">Mercados</span>
+    <h1>Movimentos grandes</h1>
+    <p class="sub">O mais perto do "rastreio de baleias" na bolsa: compras e vendas de controladores e diretores, investidores que passaram de 5% de uma empresa e ações negociando muito acima do normal.</p>
+  </section>
+  <div id="conteudo" style="display:grid;gap:18px">
+    <div class="mv-grid">
+      <section class="panel" aria-labelledby="t-liq"><div class="ph"><div><h2 id="t-liq">🐋 Quem está comprando a própria empresa</h2><p class="note" id="n-liq"></p></div></div><ul class="mv-lista" id="compram"></ul></section>
+      <section class="panel" aria-labelledby="t-liq2"><div class="ph"><div><h2 id="t-liq2">📤 Quem está vendendo a própria empresa</h2><p class="note">Controladores, diretores e conselheiros, saldo de compras menos vendas.</p></div></div><ul class="mv-lista" id="vendem"></ul></section>
+    </div>
+    <div class="mv-grid">
+      <section class="panel" aria-labelledby="t-part"><div class="ph"><div><h2 id="t-part">📢 Participações relevantes (5% ou mais)</h2><p class="note">Um investidor passou de 5%, 10%, 15%… de uma empresa, para cima ou para baixo. Últimos 45 dias.</p></div></div><ul class="mv-lista" id="part"></ul><button type="button" class="btn" id="b-part" hidden>Ver mais</button></section>
+      <section class="panel" aria-labelledby="t-vol"><div class="ph"><div><h2 id="t-vol">📊 Volume fora do normal</h2><p class="note" id="n-vol">Ações que negociaram pelo menos 2 vezes a média de 3 meses no último pregão.</p></div></div><ul class="mv-lista" id="vol"></ul></section>
+    </div>
+    <section class="panel" aria-labelledby="t-tab">
+      <div class="ph"><div><h2 id="t-tab">Todas as compras e vendas informadas à CVM</h2><p class="note">Cada empresa informa até o 10º dia do mês seguinte o que controladores, diretores e conselheiros compraram e venderam em bolsa.</p></div></div>
+      <div class="filtros">
+        <div class="seg" id="f-grupo"><button type="button" data-v="todos">Todos</button><button type="button" data-v="ctrl">Controladores</button><button type="button" data-v="adm">Diretores e conselhos</button></div>
+        <div class="seg" id="f-op"><button type="button" data-v="todos">Compras e vendas</button><button type="button" data-v="C">Só compras</button><button type="button" data-v="V">Só vendas</button></div>
+        <input id="f-t" placeholder="Filtrar: PETR" aria-label="Filtrar por ticker" autocomplete="off">
+      </div>
+      <div class="tablebox"><table class="ctab mvtab"><thead><tr><th>Mês</th><th>Empresa</th><th>Quem</th><th>Operação</th><th>Quantidade</th><th>Preço médio</th><th>Valor</th></tr></thead><tbody id="tab"></tbody></table></div>
+      <p class="note" id="mais"></p><button type="button" class="btn" id="b-mais" hidden>Mostrar todos</button>
+    </section>
+    <details class="panel"><summary><b>Como ler esta página</b></summary>
+      <ul class="note" style="display:grid;gap:6px;padding-left:18px">
+        <li><b>Diferente da cripto:</b> na bolsa não dá para ver em tempo real quem comprou. Estas informações são oficiais, mas chegam com atraso (dias ou semanas).</li>
+        <li><b>Controladores e diretores</b> conhecem a empresa por dentro. Compras deles costumam ser vistas como sinal de confiança; vendas podem ter vários motivos (impostos, diversificação, planos de remuneração).</li>
+        <li><b>Participação relevante:</b> quem passa de 5%, 10%, 15%… precisa avisar. O documento diz quem comprou ou vendeu e quanto.</li>
+        <li><b>Volume fora do normal:</b> muito mais negócios que o costume, geralmente por notícia, balanço ou entrada/saída de um investidor grande.</li>
+        <li>Valores de controladores podem incluir operações entre empresas do mesmo grupo. Material de estudo, não é recomendação.</li>
+      </ul></details>
+    <p class="note small" id="rodape"></p>
+  </div>
+</main>
+<footer class="site">
+  <p>Dados: CVM, B3 e Yahoo Finance · Material de estudo, não é recomendação de investimento.</p>
+</footer>
+<script src="assistente.js"></script>
+<script src="comum.js"></script>
+<script src="movimentos.js"></script>
+</body>
+</html>
