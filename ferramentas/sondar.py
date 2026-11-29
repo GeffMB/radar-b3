@@ -7,7 +7,10 @@ def get(u, t=120):
 j = json.loads(get("https://sistemasweb.b3.com.br/PlantaoNoticias/Noticias/ListarTitulosNoticias?agencia=18&palavra=Participacao&dataInicial=2026-11-17&dataFinal=2026-11-28"))
 nota("part n=%d %s" % (len(j), " | ".join(x["NwsMsg"]["headline"] for x in j[:8])))
 i = j[0]["NwsMsg"]
-h = get(f"https://sistemasweb.b3.com.br/PlantaoNoticias/Noticias/Detail?idNoticia={i['id']}&agencia=18").decode("utf-8", "replace")
+from urllib.parse import quote
+for suf in ["", "&dataNoticia=" + quote(i["dateTime"]), "&dataNoticia=" + quote(i["dateTime"][:16]), "&dataNoticia=" + i["dateTime"][:10]]:
+    try: h = get(f"https://sistemasweb.b3.com.br/PlantaoNoticias/Noticias/Detail?idNoticia={i['id']}&agencia=18" + suf).decode("utf-8", "replace"); nota(f"detail OK com [{suf}] {len(h)}")
+    except Exception as e: nota(f"detail [{suf}] {e}")
 corpo = re.sub(r"<script.*?</script>|<style.*?</style>", "", h, flags=re.S)
 nota("detail " + re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", corpo))[:1500])
 nota("links " + " ".join(re.findall(r'href="([^"]+)"', corpo))[:1200])
