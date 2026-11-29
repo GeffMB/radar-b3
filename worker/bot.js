@@ -321,18 +321,73 @@ Material de estudo, não é recomendação de investimento.`;
       "", `Pagos nos últimos 12 meses: R$ ${nf(soma, 2)} por ação${pagos.length ? ` (${pagos.length} pagamentos)` : ""}`].join("\n");
   }
 
-  async function cmdAgenda(dias = 7, minImp = 2, titulo) {
+  // agenda focada no Brasil: eventos daqui + só os de fora que mexem com a bolsa brasileira (com o porquê)
+  const FORA_IMPORTA = [
+    [/FOMC|juros do Fed/i, "Juros nos EUA mexem com o dólar e com a entrada de dinheiro estrangeiro na bolsa brasileira."],
+    [/Payroll/i, "Emprego forte nos EUA pode manter os juros altos por lá: dólar tende a subir e a bolsa daqui a sofrer."],
+    [/CPI|PCE/i, "Inflação alta nos EUA adia a queda de juros lá, o que costuma pesar no real e na bolsa."],
+    [/PIB/i, "Mostra se a maior economia do mundo está crescendo, o que afeta exportadoras e commodities brasileiras."],
+  ];
+  const BR_IMPORTA = [
+    [/Copom \(Selic\)/i, "Define a Selic: juros mais altos encarecem o crédito e costumam pesar na bolsa; mais baixos ajudam."],
+    [/Ata do Copom/i, "Explica a decisão de juros e dá pistas dos próximos passos."],
+    [/IPCA/i, "Inflação acima do esperado pode adiar a queda dos juros."],
+    [/PIB/i, "Mostra se a economia brasileira cresceu: afeta lucro das empresas, principalmente varejo e bancos."],
+  ];
+  async function cmdAgenda(dias = 7, minImp = 2, titulo, u = null, comProventos = false) {
     const ag = await site("mercado/agenda.json");
     const hoje = new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10), fim = new Date(Date.now() - 3 * 36e5 + dias * 864e5).toISOString().slice(0, 10);
-    const ev = (ag.eventos || []).filter(e => e.d >= hoje && e.d <= fim && (e.imp || 1) >= minImp);
-    if (!ev.length) return dias === 1 ? "🗓️ Nenhum evento importante hoje." : "Nenhum evento importante nos próximos dias.";
-    const L = [titulo || `🗓️ Agenda — próximos ${dias} dias (horário de Brasília)`]; let dia = "";
+    const motivo = e => (e.pais === "EUA" ? FORA_IMPORTA : BR_IMPORTA).find(([re]) => re.test(e.n))?.[1];
+    const ev = (ag.eventos || []).filter(e => e.d >= hoje && e.d <= fim && (e.pais === "EUA" ? (e.imp || 1) >= 3 && motivo(e) : (e.imp || 1) >= minImp));
+    const L = [titulo || `🗓️ Agenda — próximos ${dias} dias (horário de Brasília)`];
+    if (!ev.length) L.push("", dias === 1 ? "Nenhum evento importante hoje." : "Nenhum evento importante nos próximos dias.");
+    let dia = ""; const explicado = new Set();
     for (const e of ev) {
       if (e.d !== dia) { dia = e.d; const d = new Date(e.d + "T12:00:00Z"); L.push("", `${["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][d.getUTCDay()]}, ${d.getUTCDate()} ${MESES[d.getUTCMonth()]}`); }
       L.push(`${e.imp === 3 ? "🔴" : "🟠"} ${e.h || "--:--"} ${e.pais === "EUA" ? "🇺🇸" : "🇧🇷"} ${e.n}${e.prev ? ` (prev. ${e.prev})` : ""}`);
+      const m = (e.imp || 1) >= 3 && motivo(e);
+      if (m && !explicado.has(m)) { explicado.add(m); L.push(`   ↳ ${m}`); }
     }
+    if (comProventos) { try { L.push(...await agendaProventos(u, hoje)); } catch (e) { console.log("agenda proventos:", e.message); } }
     return L.join("\n");
   }
+  // dividendos e JCP dos próximos 30 dias: das ações seguidas e os maiores do mercado
+  async function agendaProventos(u, hoje) {
+    const [pv, dados] = await Promise.all([site("mercado/proventos.json"), site("dados.json")]);
+    const fim = new Date(Date.parse(hoje + "T12:00:00Z") + 30 * 864e5).toISOString().slice(0, 10), d5 = s => dataBR(s).slice(0, 5);
+    const preco = {}; for (const a of dados.acoes || []) preco[a.t] = a.preco;
+    const L = [], seg = new Set(u?.seguindo || []);
+    const dt = x => x.slice(0, 4) === hoje.slice(0, 4) ? d5(x) : dataBR(x);
+    const grupos = new Map();          // junta JCP + dividendo do mesmo dia
+    for (const t of seg) for (const [dc, pg, v, tipo] of (pv.itens || {})[t] || []) {
+      const paga = pg && pg >= hoje && pg <= fim, com = dc >= hoje && dc <= fim;
+      if (!paga && !com) continue;
+      const k = `${t}|${paga ? "p" : "c"}|${paga ? pg : dc}`, g = grupos.get(k) || { t, paga, d: paga ? pg : dc, dc, pg, v: 0, tipos: [] };
+      g.v += v; g.tipos.push(`${tipo || "provento"} R$ ${nf(v, v < 0.1 ? 4 : 2)}`); grupos.set(k, g);
+    }
+    const meus = [...grupos.values()].sort((a, b) => a.d.localeCompare(b.d)).map(g => g.paga
+      ? `💰 ${dt(g.pg)} ${g.t} paga R$ ${nf(g.v, g.v < 0.1 ? 4 : 2)} por ação${g.tipos.length > 1 ? ` (${g.tipos.join(" + ")})` : ` (${g.tipos[0].split(" R$")[0]})`}${g.dc >= hoje ? ` · data com ${dt(g.dc)}` : ""}`
+      : `📌 ${dt(g.dc)} ${g.t}: data com de R$ ${nf(g.v, g.v < 0.1 ? 4 : 2)} por ação${g.pg ? `, paga em ${dt(g.pg)}` : ""}`);
+    L.push("", "💰 Dividendos e JCP das suas ações — próximos 30 dias");
+    if (meus.length) L.push(...meus);
+    else L.push(seg.size ? "Nenhum pagamento anunciado para as ações que você segue." : "Você ainda não segue nenhuma ação. Ex.: /seguir BBAS3");
+    // maiores pagamentos anunciados do mercado (em % do preço), só ações
+    const mercado = [];
+    for (const [t, lista] of Object.entries(pv.itens || {})) {
+      if (seg.has(t) || !preco[t]) continue;
+      const soma = {};
+      for (const [dc, pg, v] of lista) if (pg && pg >= hoje && pg <= fim) { const k = pg; (soma[k] ||= { pg, dc, v: 0 }); soma[k].v += v; soma[k].dc = soma[k].dc > dc ? soma[k].dc : dc; }
+      for (const x of Object.values(soma)) mercado.push({ t, ...x, y: x.v / preco[t] });
+    }
+    mercado.sort((a, b) => (b.dc >= hoje) - (a.dc >= hoje) || b.y - a.y);   // primeiro os que ainda dá para receber
+    if (mercado.length) {
+      L.push("", "🏆 Maiores pagamentos do mercado — próximos 30 dias (em % do preço)");
+      for (const x of mercado.slice(0, 8)) L.push(`${dt(x.pg)} ${x.t}: R$ ${nf(x.v, x.v < 0.1 ? 4 : 2)} (${nf(x.y * 100, 1)}%) · ${x.dc >= hoje ? `ainda dá: data com ${dt(x.dc)}` : `data com já passou (${dt(x.dc)})`}`);
+      L.push("", "Data com = último dia para ter a ação e receber. Valores por ação, antes do IR do JCP.");
+    }
+    return L;
+  }
+
 
   async function cmdMercado() {
     const itens = [["Ibovespa", "^BVSP", "pts"], ["Dólar", "USDBRL=X", "R$"], ["Euro", "EURBRL=X", "R$"], ["S&P 500", "^GSPC", "pts"], ["Nasdaq", "^IXIC", "pts"], ["Petróleo Brent", "BZ=F", "US$"], ["Ouro", "GC=F", "US$"], ["Bitcoin", "BTC-USD", "US$"]];
@@ -744,7 +799,7 @@ Isto é material de estudo, não é recomendação de compra ou venda.`;
       else if (cmd === "teto") resp = await cmdTeto(arg, u);
       else if (cmd === "barsi") resp = await cmdBarsi(u);
       else if (cmd === "proventos" || cmd === "dividendos") resp = await cmdProventos(arg);
-      else if (cmd === "agenda") resp = await cmdAgenda(7, 2);
+      else if (cmd === "agenda") resp = await cmdAgenda(7, 2, null, u, true);
       else if (cmd === "mercado") resp = await cmdMercado();
       else if (cmd === "alerta") resp = await cmdAlerta(arg, u);
       else if (cmd === "alertas") { const r = listaAlertas(u); return enviar(chat, r.texto, r.extra || {}); }
