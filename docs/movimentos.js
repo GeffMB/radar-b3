@@ -22,6 +22,7 @@ async function main() {
     NOME[r] = NOME[r] || a.n;
   }
   MOV = mv?.itens || [];
+  desenharFoco(com, acoes);
   desenharSaldo();
   desenharParticipacoes(com);
   desenharVolume(acoes, dados);
@@ -31,13 +32,33 @@ async function main() {
 }
 
 const tk = r => TK[r]?.t || r;
+
+// aberto com ?t=PETR: primeiro o resumo só dessa empresa
+function desenharFoco(com, acoes) {
+  const q = (new URLSearchParams(location.search).get("t") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
+  const el = $("foco"); if (!q || !NOME[q]) return;
+  const L = MOV.filter(m => m.raiz === q), por = {};
+  for (const m of L) { const g = (por[m.ref] ||= {})[GRUPO(m.grupo)] ||= { c: 0, v: 0 }; g[m.op === "C" ? "c" : "v"] += m.vol; }
+  const meses = Object.keys(por).sort().reverse().slice(0, 6);
+  const part = (com?.itens?.[q] || []).filter(x => /participacao acionaria/i.test(x.t));
+  const a = acoes.find(x => x.t === tk(q)), r = a?.vol > 0 && a?.volm > 0 ? a.vol / a.volm : null;
+  const link = x => (com.link || "").replace("{id}", encodeURIComponent(x.id)).replace("{data}", encodeURIComponent(x.d.slice(0, 10)));
+  el.hidden = false;
+  el.innerHTML = `<div class="ph"><div><h2 id="t-foco">🐋 ${esc(tk(q))} — ${esc(NOME[q])}</h2><p class="note">Só desta empresa. Mais abaixo estão as listas do mercado todo.</p></div><a class="btn" href="acao.html?t=${encodeURIComponent(tk(q))}">Abrir ${esc(tk(q))}</a></div>
+    ${r != null ? `<p style="margin:0">Volume no último pregão: <b>${f1.format(r)}×</b> a média de 3 meses${r >= 2 ? " (fora do normal)" : ""}</p>` : ""}
+    ${meses.length ? `<div class="tablebox"><table class="ctab mvtab"><thead><tr><th>Mês</th><th>Quem</th><th>Comprou</th><th>Vendeu</th><th>Saldo</th></tr></thead><tbody>
+      ${meses.flatMap(k => Object.entries(por[k]).map(([g, x], i) => `<tr><td>${i ? "" : mesTxt(k)}</td><td style="text-align:left">${esc(g)}</td><td>${x.c ? dinheiro(x.c) : "–"}</td><td>${x.v ? dinheiro(x.v) : "–"}</td><td class="${x.c - x.v >= 0 ? "pos" : "neg"}"><b>${x.c - x.v > 0 ? "+" : ""}${dinheiro(x.c - x.v)}</b></td></tr>`)).join("")}
+      </tbody></table></div>` : '<p class="vazio">Nenhuma compra ou venda do controlador ou de diretores informada nos últimos meses.</p>'}
+    ${part.length ? `<p class="note"><b>Investidores que passaram de 5% (45 dias):</b> ${part.slice(0, 6).map(x => `<a href="${link(x)}" target="_blank" rel="noopener noreferrer">${/aquisi/i.test(x.t) ? "aumento" : "redução"} em ${dataBR(x.d)}</a>`).join(" · ")}</p>` : ""}
+    <p class="note">"Controlador" é o dono principal (na Petrobras, por exemplo, o governo e empresas ligadas a ele); "diretores e conselhos" são os executivos. Eles compram e vendem com o próprio dinheiro. Isso não é recompra da empresa.</p>`;
+}
 const linkT = r => `<a class="tk" href="acao.html?t=${encodeURIComponent(tk(r))}">${esc(tk(r))}</a>`;
 
 // saldo (compras − vendas em R$) por empresa nos 3 últimos meses informados
 function desenharSaldo() {
   const meses = [...new Set(MOV.map(m => m.ref))].sort().slice(-3);
   if (!meses.length) { $("compram").innerHTML = $("vendem").innerHTML = '<li class="vazio">Sem dados ainda.</li>'; return; }
-  $("n-liq").textContent = `Controladores, diretores e conselheiros, saldo de compras menos vendas de ${mesTxt(meses[0])} a ${mesTxt(meses[meses.length - 1])}.`;
+  $("n-liq").textContent = `Todas as empresas: saldo de compras menos vendas feitas pelo controlador, diretores e conselheiros com o próprio dinheiro, de ${mesTxt(meses[0])} a ${mesTxt(meses[meses.length - 1])}. Não é recompra.`;
   const por = {};
   for (const m of MOV.filter(m => meses.includes(m.ref))) {
     const x = por[m.raiz] ||= { r: m.raiz, saldo: 0, g: {} };

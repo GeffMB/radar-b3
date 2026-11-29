@@ -35,6 +35,8 @@
 .mvtab td{font-size:13.5px}
 .vazio{color:var(--muted);font-size:14px;padding:6px 0}
 .ratio{font-family:var(--font-num);font-weight:800}
+#foco{border:2px solid var(--accent)}
+#foco .mvtab{--tmin:520px}
 </style>
 </head>
 <body>
@@ -56,9 +58,10 @@
     <p class="sub">O mais perto do "rastreio de baleias" na bolsa: compras e vendas de controladores e diretores, investidores que passaram de 5% de uma empresa e ações negociando muito acima do normal.</p>
   </section>
   <div id="conteudo" style="display:grid;gap:18px">
+    <section class="panel" id="foco" aria-labelledby="t-foco" hidden></section>
     <div class="mv-grid">
-      <section class="panel" aria-labelledby="t-liq"><div class="ph"><div><h2 id="t-liq">🐋 Quem está comprando a própria empresa</h2><p class="note" id="n-liq"></p></div></div><ul class="mv-lista" id="compram"></ul></section>
-      <section class="panel" aria-labelledby="t-liq2"><div class="ph"><div><h2 id="t-liq2">📤 Quem está vendendo a própria empresa</h2><p class="note">Controladores, diretores e conselheiros, saldo de compras menos vendas.</p></div></div><ul class="mv-lista" id="vendem"></ul></section>
+      <section class="panel" aria-labelledby="t-liq"><div class="ph"><div><h2 id="t-liq">🐋 Mercado todo: donos e diretores comprando</h2><p class="note" id="n-liq"></p></div></div><ul class="mv-lista" id="compram"></ul></section>
+      <section class="panel" aria-labelledby="t-liq2"><div class="ph"><div><h2 id="t-liq2">📤 Mercado todo: donos e diretores vendendo</h2><p class="note">Saldo de compras menos vendas feitas pelo controlador, diretores e conselheiros com o próprio dinheiro. Não é recompra.</p></div></div><ul class="mv-lista" id="vendem"></ul></section>
     </div>
     <div class="mv-grid">
       <section class="panel" aria-labelledby="t-part"><div class="ph"><div><h2 id="t-part">📢 Participações relevantes (5% ou mais)</h2><p class="note">Um investidor passou de 5%, 10%, 15%… de uma empresa, para cima ou para baixo. Últimos 45 dias.</p></div></div><ul class="mv-lista" id="part"></ul><button type="button" class="btn" id="b-part" hidden>Ver mais</button></section>
@@ -77,6 +80,7 @@
     <details class="panel"><summary><b>Como ler esta página</b></summary>
       <ul class="note" style="display:grid;gap:6px;padding-left:18px">
         <li><b>Diferente da cripto:</b> na bolsa não dá para ver em tempo real quem comprou. Estas informações são oficiais, mas chegam com atraso (dias ou semanas).</li>
+        <li><b>Não é recompra:</b> "controlador" é o dono principal (pessoa, família, governo ou holding) e "diretores e conselhos" são os executivos, comprando ou vendendo com o próprio dinheiro. Quando a empresa recompra as próprias ações, aparece como "Própria empresa (recompra)", e isso nem sempre é informado neste formulário.</li>
         <li><b>Controladores e diretores</b> conhecem a empresa por dentro. Compras deles costumam ser vistas como sinal de confiança; vendas podem ter vários motivos (impostos, diversificação, planos de remuneração).</li>
         <li><b>Participação relevante:</b> quem passa de 5%, 10%, 15%… precisa avisar. O documento diz quem comprou ou vendeu e quanto.</li>
         <li><b>Volume fora do normal:</b> muito mais negócios que o costume, geralmente por notícia, balanço ou entrada/saída de um investidor grande.</li>
