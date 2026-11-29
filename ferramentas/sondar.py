@@ -1,16 +1,16 @@
-import urllib.request, io, zipfile, csv, json, base64
-def nota(s): print("::notice::" + str(s)[:1500])
-def get(u, t=120): return urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=t).read()
-b = get("https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/IPE/DADOS/ipe_cia_aberta_2026.zip")
-z = zipfile.ZipFile(io.BytesIO(b)); nota([(i.filename, i.file_size) for i in z.infolist()])
-t = z.read(z.namelist()[0]).decode("latin-1"); L = t.splitlines(); nota(L[0]); nota(" || ".join(L[-3:]))
-R = list(csv.DictReader(io.StringIO(t), delimiter=";"))
-import collections
-nota(collections.Counter(r["Categoria"] for r in R).most_common(25))
-nota(max(r["Data_Entrega"] for r in R))
-nota([ (r["Data_Entrega"], r["Nome_Companhia"], r["Categoria"], r["Tipo"], r["Assunto"][:80]) for r in R if r["Categoria"]=="Fato Relevante"][-5:])
-p = base64.b64encode(json.dumps({"language": "pt-br", "pageNumber": 1, "pageSize": 20}).encode()).decode()
-try:
-    d = json.loads(get("https://sistemaswebb3-listados.b3.com.br/listedCompaniesProxy/CompanyCall/GetInitialCompanies/" + p, 60))
-    nota(("b3", d.get("page"), d["results"][:2]))
-except Exception as e: nota(f"b3 falhou {e}")
+import urllib.request, json
+def nota(s): print("::notice::" + str(s)[:1800])
+H = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0", "Accept": "application/json, text/plain, */*"}
+def get(u, corpo=None, h=H):
+    r = urllib.request.Request(u, data=json.dumps(corpo).encode() if corpo else None, headers={**h, **({"Content-Type": "application/json; charset=utf-8"} if corpo else {})}, method="POST" if corpo else "GET")
+    try:
+        with urllib.request.urlopen(r, timeout=60) as x: return x.status, x.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e: return e.code, e.read().decode("utf-8", "replace")
+    except Exception as e: return "ERR", str(e)
+for u in ["https://sistemasweb.b3.com.br/PlantaoNoticias/Noticias/ListarTitulosNoticias?agencia=18&palavra=&dataInicial=2026-11-26&dataFinal=2026-11-28",
+          "https://sistemasweb.b3.com.br/PlantaoNoticias/Noticias/ListarTitulosNoticias?agencia=18&palavra=BBAS&dataInicial=2026-11-01&dataFinal=2026-11-28"]:
+    st, b = get(u); nota(f"plantao {st} {len(b)} {b[:1200]}")
+corpo = {"dataDe": "26/11/2026", "dataAte": "28/11/2026", "empresa": "", "setorAtividade": "-1", "categoriaEmissor": "-1", "situacaoEmissor": "-1",
+         "tipoEmpresa": "0", "dataReferencia": "", "categoria": "IPE_4_-1_-1", "periodo": "2", "horaIni": "", "horaFim": "", "palavraChave": "", "ultimaDtRef": "false", "token": "", "versaoCaptcha": ""}
+st, b = get("https://www.rad.cvm.gov.br/ENET/frmConsultaExternaCVM.aspx/ListarDocumentos", corpo)
+nota(f"rad {st} {len(b)} {b[:1500]}")
