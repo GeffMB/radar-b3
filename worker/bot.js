@@ -10,6 +10,7 @@ const R$ = v => v == null || !isFinite(v) ? "—" : (v < 0 ? "−" : "") + "R$ "
 const pct = (v, d = 1) => v == null || !isFinite(v) ? "—" : nf(v * 100, d) + "%";
 const sinal = (v, d = 2) => v == null || !isFinite(v) ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + nf(Math.abs(v * 100), d) + "%";
 const bilhoes = v => (v < 0 ? "−" : "") + "R$ " + (Math.abs(v) >= 1e9 ? nf(Math.abs(v) / 1e9, 1) + " bi" : nf(Math.abs(v) / 1e6, 0) + " mi");
+const dinheiro = v => { const a = Math.abs(v), s = v < 0 ? "−" : ""; return a >= 1e9 ? `${s}R$ ${nf(a / 1e9, 1)} bi` : a >= 999.5e3 ? `${s}R$ ${nf(a / 1e6, 1)} mi` : a >= 1e3 ? `${s}R$ ${nf(a / 1e3, 0)} mil` : `${s}R$ ${nf(a, 0)}`; };
 const dataBR = s => s ? s.slice(0, 10).split("-").reverse().join("/") : "—";
 const sem = x => String(x || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
 const UN_MOEDA = { stocks: "US$ ", commodities: "", indices: "", moedas: "R$ " };
@@ -140,8 +141,22 @@ export async function comunicadosB3(palavra, dias = 2) {
   }
   return out.sort((a, b) => b.quando - a.quando);
 }
+const ehParticipacao = t => /participacao acionaria/i.test(sem(t));
+const MES_C = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+const mesTxt = ym => `${MES_C[+ym.slice(5, 7) - 1]}/${ym.slice(2, 4)}`;
+const grupoMov = g => g.startsWith("Controlador") ? "Controlador" : g === "Própria empresa" ? "A própria empresa" : "Diretores e conselhos";
+// soma por mês e grupo: { "2026-10": { Controlador: { c, v, qc, qv } } }
+function somarMovimentos(itens) {
+  const out = {};
+  for (const m of itens) {
+    const g = ((out[m.ref] ||= {})[grupoMov(m.grupo)] ||= { c: 0, v: 0, qc: 0, qv: 0 });
+    if (m.op === "C") { g.c += m.vol; g.qc += m.q; } else { g.v += m.vol; g.qv += m.q; }
+  }
+  return out;
+}
 // explicação curta para o modo simples
-const explicarCom = (t, n) => ehBalanco(t) ? "É o resultado do trimestre: quanto a empresa lucrou ou perdeu."
+const explicarCom = (t, n) => ehParticipacao(t) ? "Um investidor grande (geralmente um fundo) passou a ter 5%, 10%, 15%… da empresa, ou caiu abaixo disso. O documento diz quem é e quanto."
+  : ehBalanco(t) ? "É o resultado do trimestre: quanto a empresa lucrou ou perdeu."
   : n === 3 ? "Fato relevante é uma notícia importante que a empresa é obrigada a contar a todos ao mesmo tempo. Pode mexer com o preço."
   : /aviso aos acionistas/i.test(sem(t)) ? "Aviso aos acionistas costuma falar de dividendos, assembleias ou mudanças nas ações."
   : /aviso aos cotistas|relatorio gerencial/i.test(sem(t)) ? "Informação do fundo para quem tem cotas (rendimentos, imóveis, resultados)."
@@ -198,6 +213,7 @@ export function criarBot(env, ctx, buscarLote) {
 /seguindo — painel · /deixar BBAS3 · /variacao 5
 📰 /noticias BBAS3 — últimas notícias
 📢 /comunicados BBAS3 — fatos relevantes, avisos e próximo balanço
+🐋 /movimentos BBAS3 — controlador e diretores comprando ou vendendo, e quem passou de 5%
 
 ☀️ /resumo — liga ou desliga o resumo das 8h30
 ⏰ /lembretes — liga ou desliga o aviso 30 min antes de Copom, IPCA, payroll e Fed
@@ -229,6 +245,7 @@ Material de estudo, não é recomendação de investimento.`;
 /variacao 5 — aviso quando uma seguida subir ou cair 5% no dia
 📰 /noticias BBAS3 — últimas notícias (as das seguidas chegam sozinhas)
 📢 /comunicados BBAS3 — fatos relevantes, avisos e próximo balanço (os das seguidas chegam sozinhos)
+🐋 /movimentos BBAS3 — controlador e diretores comprando ou vendendo, e quem passou de 5% (resumo mensal das seguidas chega sozinho)
 
 🔗 /ligar — código para os avisos do site (botão 🔔 Avisar) chegarem aqui
 👥 /convidar — código para outra pessoa usar o bot · /convidados — lista, avisos e remover
@@ -424,11 +441,70 @@ Material de estudo, não é recomendação de investimento.`;
     let bal = null; try { bal = ((await site("mercado/balancos.json")).itens || {})[raiz]; } catch (e) {}
     const L = [`📢 ${x.a.t} — comunicados oficiais (30 dias)`];
     if (!lista.length) L.push("", "Nenhum comunicado importante nos últimos 30 dias.");
-    for (const c of lista) L.push("", `${c.n === 3 ? "⚠️" : ehBalanco(c.t) ? "📊" : "📄"} ${dataBR(c.d)} ${c.d.slice(11)} — ${c.t}${c.ref ? " (" + c.ref + ")" : ""}`, "  " + linkB3(c.id, c.d));
+    for (const c of lista) L.push("", `${c.n === 3 ? "⚠️" : ehParticipacao(c.t) ? "🐋" : ehBalanco(c.t) ? "📊" : "📄"} ${dataBR(c.d)} ${c.d.slice(11)} — ${c.t}${c.ref ? " (" + c.ref + ")" : ""}`, "  " + linkB3(c.id, c.d));
     if (bal?.d) L.push("", `📊 Próximo balanço${bal.tri ? " (" + bal.tri + ")" : ""}: ${dataBR(bal.d)} — ${fonteBal(bal.fonte)}`);
     L.push("", "Fonte: Plantão de Notícias da B3.");
     return L.join("\n");
   }
+  async function cmdMovimentos(arg, u) {
+    if (!sem(arg).trim()) return "Mande o código, por exemplo: /movimentos PETR4";
+    const x = await achar(arg);
+    if (!x) return `Não achei "${arg}" no Radar B3.`;
+    if (x.classe !== "acoes") return `${x.a.t}: os movimentos de controladores e diretores só existem para ações.`;
+    const raiz = x.a.t.slice(0, 4);
+    const [mv, com] = await Promise.all([site("mercado/movimentos.json").catch(() => ({})), site("mercado/comunicados.json").catch(() => ({}))]);
+    const soma = somarMovimentos((mv.itens || []).filter(m => m.raiz === raiz)), meses = Object.keys(soma).sort().reverse().slice(0, 6);
+    const L = [`🐋 ${x.a.t} — movimentos grandes`];
+    const a = x.a;
+    if (a.vol > 0 && a.volm > 0) { const r = a.vol / a.volm; L.push("", `📊 Volume no último pregão: ${nf(r, 1)}× a média de 3 meses${r >= 2 ? " (fora do normal)" : r < 0.5 ? " (bem abaixo do normal)" : ""}`); }
+    L.push("", u.simples ? "👔 O que o dono e os diretores fizeram com as ações:" : "👔 Controlador e administradores (CVM):");
+    if (!meses.length) L.push("Nenhuma compra ou venda informada nos últimos meses.");
+    for (const k of meses) for (const [g, v] of Object.entries(soma[k])) {
+      const partes = [];
+      if (v.c) partes.push(`comprou ${dinheiro(v.c)}`);
+      if (v.v) partes.push(`vendeu ${dinheiro(v.v)}`);
+      L.push(`${mesTxt(k)} · ${g}: ${partes.join(" e ")}`);
+    }
+    const part = ((com.itens || {})[raiz] || []).filter(c => ehParticipacao(c.t)).slice(0, 5);
+    if (part.length) {
+      L.push("", "🐋 Investidores que passaram de 5% (45 dias):");
+      for (const c of part) L.push(`${dataBR(c.d)} — ${/aquisi/i.test(sem(c.t)) ? "aumentou" : "reduziu"} participação\n  ${linkB3(c.id, c.d)}`);
+    }
+    if (u.simples) L.push("", "Dono ou diretor comprando costuma ser visto como confiança na empresa. Vendendo pode ter vários motivos (imposto, diversificar, planos de remuneração).");
+    L.push("", `Detalhes: ${SITE}movimentos.html?t=${raiz}`, "Fontes: CVM (informe mensal, chega até o dia 10 do mês seguinte) e B3.");
+    return L.join("\n");
+  }
+  // resumo de controladores/diretores das seguidas quando a CVM publica um mês novo
+  async function avisosMovimentos(u, mv) {
+    const meus = new Map();
+    for (const t of u.seguindo || []) if (/^[A-Z]{4}\d{1,2}$/.test(t) && !meus.has(t.slice(0, 4))) meus.set(t.slice(0, 4), t);
+    if (!meus.size) return false;
+    const refs = [...new Set((mv.itens || []).map(m => m.ref))].sort().slice(-2);
+    const vistos = new Set(u.movVistos || []), msgs = [];
+    for (const [raiz, t] of meus) for (const ref of refs) {
+      const k = raiz + "|" + ref; if (vistos.has(k)) continue;
+      const itens = (mv.itens || []).filter(m => m.raiz === raiz && m.ref === ref);
+      if (!itens.length) continue;
+      vistos.add(k);
+      const soma = somarMovimentos(itens)[ref], tot = Object.values(soma).reduce((s, v) => s + v.c - v.v, 0);
+      if (Object.values(soma).every(v => v.c + v.v < 50000)) continue;      // movimentos pequenos não valem a mensagem
+      const L = [`🐋 ${t} — o que ${u.simples ? "o dono e os diretores" : "controlador e administradores"} fizeram em ${mesTxt(ref)}`, ""];
+      for (const [g, v] of Object.entries(soma)) {
+        const p = [];
+        if (v.c) p.push(`comprou ${dinheiro(v.c)}${v.qc ? ` (${nf(v.qc, 0)} ações a ${R$(v.c / v.qc)})` : ""}`);
+        if (v.v) p.push(`vendeu ${dinheiro(v.v)}${v.qv ? ` (${nf(v.qv, 0)} ações a ${R$(v.v / v.qv)})` : ""}`);
+        L.push(`• ${g}: ${p.join(" e ")}`);
+      }
+      L.push("", `Saldo: ${tot >= 0 ? "🟢 mais compras" : "🔴 mais vendas"} (${tot >= 0 ? "+" : ""}${dinheiro(tot)})`);
+      if (u.simples) L.push("", tot >= 0 ? "Quem conhece a empresa por dentro comprando costuma ser visto como sinal de confiança." : "Venda de quem manda na empresa pode ter vários motivos (imposto, diversificar, planos de remuneração). Não quer dizer, sozinha, que a ação vai cair.");
+      L.push("", `/movimentos ${t} · ${SITE}movimentos.html?t=${raiz}`);
+      msgs.push(L.join("\n"));
+    }
+    u.movVistos = [...vistos].slice(-400);
+    for (const m of msgs.slice(0, 5)) await enviar(u.chat, m).catch(() => {});
+    return true;
+  }
+
   const fonteBal = f => f === "Yahoo" ? "data divulgada" : "estimativa" + (f === "prazo da CVM" ? " pelo prazo da CVM" : f === "Yahoo (estimada)" ? " do Yahoo Finance" : " pela data do ano passado");
   async function lembretesBalanco(u, hoje) {
     const seg = [...new Set((u.seguindo || []).filter(t => /^[A-Z]{4}\d{1,2}$/.test(t)))];
@@ -515,7 +591,7 @@ Isto é material de estudo, não é recomendação de compra ou venda.`;
   const botoesAtivo = (t, u) => ({ reply_markup: { inline_keyboard: [
     [(u.seguindo || []).includes(t) ? { text: "✖️ Parar de seguir", callback_data: "dx:" + t } : { text: "⭐ Seguir", callback_data: "seg:" + t }, { text: "📰 Notícias", callback_data: "not:" + t }],
     [{ text: "💰 Dividendos", callback_data: "prov:" + t }, { text: "🔔 Avisar preço", callback_data: "av:" + t }],
-    ...(/^[A-Z]{4}\d{1,2}$/.test(t) ? [[{ text: "📢 Comunicados da empresa", callback_data: "com:" + t }]] : [])] } });
+    ...(/^[A-Z]{4}\d{1,2}$/.test(t) ? [[{ text: "📢 Comunicados", callback_data: "com:" + t }, { text: "🐋 Movimentos grandes", callback_data: "mov:" + t }]] : [])] } });
 
   async function precoSimples(x, u) {
     const { classe, a, sym } = x;
@@ -555,6 +631,7 @@ Isto é material de estudo, não é recomendação de compra ou venda.`;
     if ((m = /^(?:SEGUIR|ACOMPANHAR) (.+)$/.exec(t))) return ["seguir", m[1]];
     if ((m = /^NOTICIAS? (?:D[AEO]S? )?(.+)$/.exec(t))) return ["noticias", m[1]];
     if ((m = /^(?:COMUNICADOS?|FATOS? RELEVANTES?|BALANCOS?|RESULTADOS?) (?:D[AEO]S? )?(.+)$/.exec(t))) return ["comunicados", m[1]];
+    if ((m = /^(?:MOVIMENTOS?(?: GRANDES?)?|BALEIAS?|INSIDERS?) (?:D[AEO]S? |NA |NO )?(.+)$/.exec(t))) return ["movimentos", m[1]];
     if ((m = /^(?:DIVIDENDOS?|PROVENTOS?|RENDIMENTOS?) (?:D[AEO]S? )?(.+)$/.exec(t))) return ["proventos", m[1]];
     if ((m = /^(?:AVISAR?|ALERTA|ME AVISE) (?:QUANDO )?(.+)$/.exec(t))) return ["alerta", m[1].replace(/\b(CHEGAR|CHEGAR A|EM|FOR|PARA)\b/g, " ").replace(/\s+/g, " ").trim()];
     if (/^(OI|OLA|BOM DIA|BOA TARDE|BOA NOITE|AJUDA|MENU|INICIO|COMECAR)$/.test(t)) return ["ajuda", ""];
@@ -618,6 +695,7 @@ Isto é material de estudo, não é recomendação de compra ou venda.`;
         if (acao === "dx") { u.seguindo = u.seguindo.filter(x => x !== tk); await salvar(u); return enviar(chat, `Você não segue mais ${tk}.`); }
         if (acao === "not") return enviar(chat, await cmdNoticias(tk, u));
         if (acao === "com") return enviar(chat, await cmdComunicados(tk, u));
+        if (acao === "mov") return enviar(chat, await cmdMovimentos(tk, u));
         if (acao === "prov") return enviar(chat, await cmdProventos(tk));
         if (acao === "av") {
           u.pendente = { acao: "alerta", t: tk, ate: Date.now() + 15 * 60e3 }; await salvar(u);
@@ -675,6 +753,7 @@ Isto é material de estudo, não é recomendação de compra ou venda.`;
       else if (cmd === "seguindo") resp = await cmdSeguindo(u);
       else if (cmd === "noticias" || cmd === "noticia") resp = await cmdNoticias(arg, u);
       else if (cmd === "comunicados" || cmd === "comunicado" || cmd === "fatos") resp = await cmdComunicados(arg, u);
+      else if (cmd === "movimentos" || cmd === "baleias" || cmd === "insiders") resp = await cmdMovimentos(arg, u);
       else if (cmd === "variacao") { const v = parseFloat(String(arg).replace(",", ".").replace("%", "")); if (!(v >= 0 && v <= 50)) resp = `Aviso de variação forte: ${u.variacao ? "±" + u.variacao + "%" : "desligado"}. Para mudar: /variacao 5 (ou /variacao 0 para desligar)`; else { u.variacao = v; await salvar(u); resp = v ? `📈 Aviso quando uma ação seguida subir ou cair ${nf(v, v % 1 ? 1 : 0)}% ou mais no dia (e de novo no dobro disso).` : "Aviso de variação desligado."; } }
       else if (cmd === "deixar") { const xa = await achar(arg).catch(() => null), t = xa ? xa.a.t : sem(arg).replace(/[^A-Z0-9]/g, ""); const antes = u.seguindo.length; u.seguindo = u.seguindo.filter(x => x !== t); await salvar(u); resp = u.seguindo.length < antes ? `Deixou de seguir ${t}.` : `Você não seguia "${arg}". /seguindo mostra a lista.`; }
       else if (cmd === "ligar") resp = await cmdLigar(est);
@@ -715,7 +794,7 @@ Isto é material de estudo, não é recomendação de compra ou venda.`;
       try { comunic = (await comunicadosB3("", 4)).filter(c => raizesSeg.has(c.raiz) && c.n >= 2 && c.quando > quando - 80 * 36e5); }   // 80 h: pega o que saiu à noite e no fim de semana
       catch (e) { console.log("comunicados:", e.message); }
     }
-    let dadosSite = null;
+    let dadosSite = null, movCache = null;
     for (const u of pessoas) {
       let mudou = false;
       if (comunic?.length && u.comunicados !== false) {
@@ -725,8 +804,10 @@ Isto é material de estudo, não é recomendação de compra ou venda.`;
         for (const c of novos) {
           vistos.add(c.id);
           const t = meus.get(c.raiz), bal = ehBalanco(c.t);
-          const L = [`${c.n === 3 ? "⚠️ Fato relevante" : bal ? "📊 Balanço divulgado" : "📢 Comunicado"} — ${t}`, "", `${c.t}${c.ref ? " (" + c.ref + ")" : ""}`, `${dataBR(c.d)} às ${c.d.slice(11)}`];
-          if (u.simples) L.push("", explicarCom(c.t, c.n));
+          const part = ehParticipacao(c.t), aum = part && /aquisi/i.test(sem(c.t));
+          const L = [part ? `🐋 Investidor grande ${aum ? "aumentou" : "reduziu"} participação — ${t}` : `${c.n === 3 ? "⚠️ Fato relevante" : bal ? "📊 Balanço divulgado" : "📢 Comunicado"} — ${t}`, "",
+            part ? `Alguém (geralmente um fundo) ${aum ? "passou a ter" : "ficou abaixo de"} 5%, 10%, 15%… das ações da empresa. Quem é e quanto: veja o documento.` : `${c.t}${c.ref ? " (" + c.ref + ")" : ""}`, `${dataBR(c.d)} às ${c.d.slice(11)}`];
+          if (u.simples && !part) L.push("", explicarCom(c.t, c.n));
           if (bal) {
             try {
               dadosSite = dadosSite || await site("dados.json");
@@ -776,6 +857,11 @@ Isto é material de estudo, não é recomendação de compra ou venda.`;
             }
           }
         }
+      }
+      // controladores e diretores: confere uma vez por dia (10h) se a CVM publicou mês novo das seguidas
+      if (u.comunicados !== false && hm >= 600 && hm < 605 && u.ultimoMov !== hoje) {
+        u.ultimoMov = hoje; mudou = true;
+        try { movCache = movCache || await site("mercado/movimentos.json"); await avisosMovimentos(u, movCache); } catch (e) { console.log("movimentos:", e.message); }
       }
       // lembrete 30 minutos antes dos eventos de alto impacto
       if (u.lembretes) {
