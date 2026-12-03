@@ -419,10 +419,10 @@ async function chaveAviso(topico) {
   const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("avisos|" + topico));
   return "aviso:" + [...new Uint8Array(h)].slice(0, 16).map(b => b.toString(16).padStart(2, "0")).join("");
 }
-async function enviarNtfy(topico, titulo, msg, prioridade = "high") {
+async function enviarNtfy(topico, titulo, msg, prioridade = "high", tags = "chart_with_upwards_trend") {
   const r = await fetch(`https://ntfy.sh/${encodeURIComponent(topico)}`, { method: "POST", body: msg,
     headers: { "Title": encodeURIComponent(titulo).length === titulo.length ? titulo : "=?UTF-8?B?" + btoa(String.fromCharCode(...new TextEncoder().encode(titulo))) + "?=",
-      "Priority": prioridade, "Tags": "chart_with_upwards_trend", "Click": "https://geffmb.github.io/radar-b3/" }, signal: AbortSignal.timeout(8000) });
+      "Priority": prioridade, "Tags": tags, "Click": "https://geffmb.github.io/radar-b3/" }, signal: AbortSignal.timeout(8000) });
   if (!r.ok) throw new Error("ntfy " + r.status);
 }
 async function avisos(req, env, caminho, json) {
@@ -480,7 +480,7 @@ async function vigiarAvisos(env) {
       const corpo = `${a.t} está em ${fmt(q.p)} (aviso: ${a.cond === ">=" ? "acima de" : "abaixo de"} ${fmt(a.p)}).${a.nota ? " " + a.nota : ""}`;
       let foi = false;
       if (bot) { try { foi = await bot.avisoDoSite(v.topico, corpo); } catch (e) { console.log("aviso: falha no Telegram", String(e)); } }
-      try { await enviarNtfy(v.topico, titulo, corpo); foi = true; }
+      try { await enviarNtfy(v.topico, "🚨 " + titulo, corpo, "urgent", "rotating_light,red_circle"); foi = true; }
       catch (e) { console.log("aviso: falha no ntfy", String(e)); }
       if (!foi) ficam.push(a);
     }

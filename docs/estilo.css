@@ -294,3 +294,16 @@ footer.site p{margin:0;max-width:95ch}
 .dn-lista li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13.5px}
 .dn-lista li small{display:block;color:var(--muted);font-size:12px}
 .dn-lista b{white-space:nowrap;font-family:var(--font-num)}
+/* alerta de preço disparado: destaque forte */
+.alerta-dest{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:400;width:min(560px,calc(100vw - 24px));display:grid;gap:8px}
+.alerta-dest:empty{display:none}
+.ad-item{display:grid;grid-template-columns:auto 1fr auto auto;gap:12px;align-items:center;background:#c62828;color:#fff;border-radius:14px;padding:14px 14px 14px 16px;box-shadow:0 10px 30px rgba(198,40,40,.45);border:2px solid #ffcdd2;animation:ad-pulso 1.2s ease-in-out 6}
+.ad-item div{display:grid;gap:2px;font-size:15px;line-height:1.35}
+.ad-tit{font-size:13px;letter-spacing:.06em}
+.ad-item small{opacity:.9}
+.ad-sirene{font-size:28px;animation:ad-gira .6s ease-in-out infinite alternate}
+.ad-ver{color:#fff;font-weight:700;border:1px solid rgba(255,255,255,.7);border-radius:8px;padding:5px 10px;text-decoration:none}
+.ad-item button{font:inherit;border:0;background:transparent;color:#fff;cursor:pointer;font-size:18px}
+@keyframes ad-pulso{0%,100%{transform:scale(1)}50%{transform:scale(1.03)}}
+@keyframes ad-gira{from{transform:rotate(-12deg)}to{transform:rotate(12deg)}}
+@media (prefers-reduced-motion:reduce){.ad-item,.ad-sirene{animation:none}}

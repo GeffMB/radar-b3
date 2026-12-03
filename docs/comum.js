@@ -394,6 +394,27 @@
     el.innerHTML = msg + '<button type="button" aria-label="Fechar">✕</button>';
     el.hidden = false; el.querySelector("button").onclick = () => { el.hidden = true; };
   }
+  // aviso de preço que bateu: faixa vermelha no topo (fica até fechar), bipe curto e título da aba piscando
+  let piscar = null;
+  function alertaDestacado(t, txt, nota) {
+    let box = document.getElementById("alerta-dest");
+    if (!box) { box = document.createElement("div"); box.id = "alerta-dest"; box.className = "alerta-dest"; box.setAttribute("role", "alert"); document.body.append(box); }
+    const item = document.createElement("div"); item.className = "ad-item";
+    item.innerHTML = `<span class="ad-sirene" aria-hidden="true">🚨</span><div><b class="ad-tit">ALERTA DE PREÇO · ${esc(t)}</b><span>${esc(txt)}</span>${nota ? `<small>📝 ${esc(nota)}</small>` : ""}</div>
+      <a class="ad-ver" href="${/^[A-Z]{4}\d{1,2}$/.test(t) ? "acao" : "ativo"}.html?t=${encodeURIComponent(t)}">Ver</a><button type="button" aria-label="Fechar alerta">✕</button>`;
+    item.querySelector("button").onclick = () => { item.remove(); if (!box.children.length) parar(); };
+    box.prepend(item);
+    try {   // bipe curto (3 toques), sem arquivo de som externo
+      const C = window.AudioContext || window.webkitAudioContext, ctx = new C();
+      [0, 0.28, 0.56].forEach(i => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 880; o.connect(g); g.connect(ctx.destination);
+        g.gain.setValueAtTime(0.0001, ctx.currentTime + i); g.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + i + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + i + 0.2);
+        o.start(ctx.currentTime + i); o.stop(ctx.currentTime + i + 0.22); });
+    } catch (e) {}
+    const orig = document.title.replace(/^🚨 [^·]+· /, "");
+    clearInterval(piscar); let v = false;
+    piscar = setInterval(() => { v = !v; document.title = v ? `🚨 ${t} bateu o preço · ${orig}` : orig; }, 1000);
+    function parar() { clearInterval(piscar); document.title = orig; }
+  }
   async function conferirAvisos() {
     const lista = avisosLista();
     if (!lista.length || document.hidden) return;
@@ -404,7 +425,7 @@
     for (const a of bateram) {
       const p = q[a.sym].p, txt = `${a.t} está em ${fmt(p)} (aviso: ${a.cond === ">=" ? "acima de" : "abaixo de"} ${fmt(a.p)})${a.nota ? ". " + a.nota : ""}`;
       try { if ("Notification" in window && Notification.permission === "granted") new Notification(`Radar B3: ${a.t}`, { body: txt, tag: "radar-" + a.id }); } catch (e) {}
-      toast(`<span>🔔 <b>${esc(a.t)}</b> ${esc(txt.slice(a.t.length + 1))}</span>`);
+      alertaDestacado(a.t, `${a.cond === ">=" ? "Subiu a" : "Caiu a"} ${fmt(p)} (você pediu: ${a.cond === ">=" ? "acima de" : "abaixo de"} ${fmt(a.p)})`, a.nota);
     }
     const ids = new Set(bateram.map(a => a.id));
     const hist = lerJSON("radar-avisos-hist", []);

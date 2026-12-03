@@ -195,6 +195,17 @@ export function criarBot(env, ctx, buscarLote) {
     for (let i = 0; i < partes.length; i++) await api("sendMessage", { chat_id: chat, text: partes[i], disable_web_page_preview: true, ...(i === partes.length - 1 ? extra : {}) });
   }
 
+  // alerta de preço disparado: mensagem bem destacada (o Telegram não tem cor de texto: negrito, sirenes e 🔴),
+  // sempre com som, e FIXADA no topo do chat para não se perder no meio dos outros avisos
+  const escHTML = t => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  async function alertaDestacado(chat, tipo, txt, rodape, extra = {}) {
+    const corpo = `🚨🚨🚨 <b>${escHTML(tipo)}</b> 🚨🚨🚨\n\n🔴 <b>${escHTML(txt)}</b>${rodape ? `\n\n<i>${escHTML(rodape)}</i>` : ""}`;
+    const r = await api("sendMessage", { chat_id: chat, text: corpo, parse_mode: "HTML", disable_web_page_preview: true, ...extra });
+    if (!r?.ok) throw new Error(r?.description || "falha no Telegram");
+    await api("pinChatMessage", { chat_id: chat, message_id: r.result.message_id, disable_notification: true }).catch(() => {});
+    return r;
+  }
+
   const AJUDA_CONVIDADO = `📈 Radar B3 no Telegram
 
 /preco BBAS3 — cotação ao vivo e indicadores (ação, FII, ETF, BDR, stock, índice, moeda ou commodity)
@@ -750,6 +761,7 @@ Isto é material de estudo, não é recomendação de compra ou venda.`;
         if (acao === "com") return enviar(chat, await cmdComunicados(tk, u));
         if (acao === "mov") return enviar(chat, await cmdMovimentos(tk, u));
         if (acao === "prov") return enviar(chat, await cmdProventos(tk));
+        if (acao === "prc") { const x = await achar(tk); if (x) return enviar(chat, u.simples ? await precoSimples(x, u) : await cmdPreco(x.a.t, u), botoesAtivo(x.a.t, u)); }
         if (acao === "av") {
           u.pendente = { acao: "alerta", t: tk, ate: Date.now() + 15 * 60e3 }; await salvar(u);
           return enviar(chat, `🔔 Qual preço de ${tk} você quer que eu avise?\nEscreva só o número, por exemplo: 15,50\n(Eu aviso quando o preço chegar lá, subindo ou caindo.)`);
@@ -878,7 +890,9 @@ Isto é material de estudo, não é recomendação de compra ou venda.`;
         const ficam = [];
         for (const a of l) {
           const p = q[a.sym]?.p;
-          if (p > 0 && (a.cond === ">=" ? p >= a.p : p <= a.p)) await enviar(u.chat, `🔔 ${a.t} ${a.cond === ">=" ? "subiu a" : "caiu a"} ${nf(p, p < 1 ? 4 : 2)} (alerta: ${a.cond === ">=" ? "acima de" : "abaixo de"} ${nf(a.p, a.p < 1 ? 4 : 2)})${a.nota ? "\n" + a.nota : ""}`).catch(() => ficam.push(a));
+          if (p > 0 && (a.cond === ">=" ? p >= a.p : p <= a.p))
+            await alertaDestacado(u.chat, "ALERTA DE PREÇO", `${a.t} ${a.cond === ">=" ? "subiu a" : "caiu a"} ${nf(p, p < 1 ? 4 : 2)}\n(você pediu: ${a.cond === ">=" ? "acima de" : "abaixo de"} ${nf(a.p, a.p < 1 ? 4 : 2)})${a.nota ? "\n📝 " + a.nota : ""}`,
+              "Esse alerta foi apagado. /alertas para ver os que continuam.", { reply_markup: { inline_keyboard: [[{ text: "📈 Ver " + a.t, callback_data: "prc:" + a.t }, { text: "🔔 Novo alerta", callback_data: "av:" + a.t }]] } }).catch(() => ficam.push(a));
           else ficam.push(a);
         }
         if (ficam.length !== l.length) { u.alertas = ficam; mudou = true; }
@@ -999,7 +1013,7 @@ Isto é material de estudo, não é recomendação de compra ou venda.`;
   async function avisoDoSite(topico, texto) {
     const est = await estado();
     if (!est.chat || !est.canalSite || topico !== est.canalSite) return false;
-    await enviar(est.chat, "🔔 " + texto);
+    await alertaDestacado(est.chat, "ALERTA DE PREÇO (SITE)", texto, "Aviso criado no site do Radar B3.");
     return true;
   }
 
