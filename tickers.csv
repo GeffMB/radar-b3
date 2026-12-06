@@ -71,7 +71,7 @@ YDUQ3;Yduqs ON;Educação
 MULT3;Multiplan ON;Shoppings
 ALOS3;Allos ON;Shoppings
 PETR3;Petrobras ON;Petróleo e Gás
-RAIZ4;Raízen PN;Petróleo e Gás
+#RAIZ4;Raízen PN;Petróleo e Gás
 OPCT3;OceanPact ON;Petróleo e Gás
 CMIN3;CSN Mineração ON;Mineração e Siderurgia
 CBAV3;CBA (Alumínio) ON;Mineração e Siderurgia
@@ -93,7 +93,7 @@ CPFE3;CPFL Energia ON;Energia Elétrica
 #NEOE3;Neoenergia ON;Energia Elétrica
 #SRNA3;Serena Energia ON;Energia Elétrica
 LIGT3;Light ON;Energia Elétrica
-EMAE4;EMAE PN;Energia Elétrica
+#EMAE4;EMAE PN;Energia Elétrica
 ORVR3;Orizon ON;Saneamento
 AMER3;Americanas ON;Varejo
 SBFG3;Grupo SBF (Centauro) ON;Varejo
@@ -253,3 +253,5 @@ DMVF3;D1000vfarma ON;Varejo
 ALUP4;Alupar PN;Energia Elétrica
 EQPA3;Eqtl Para ON;Energia Elétrica
 TCSA3;Tecnisa ON;Construção
+RAIZ55;Raízen PNA;Petróleo e Gás
+SEQL3;Sequoia Log ON;Transporte e Logística
