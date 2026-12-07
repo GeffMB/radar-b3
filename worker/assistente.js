@@ -1,4 +1,5 @@
 import { criarBot, segredoTG, comunicadosB3 } from "./bot.js";
+import { rotaCarteira } from "./carteira.js";
 /**
  * Assistente do Radar B3 — servidor intermediário (Cloudflare Worker).
  *
@@ -102,6 +103,7 @@ export default {
     if (req.method === "GET" && caminho === "/cotacao") return cotacao(req, ctx, cors);
     if (req.method === "GET" && caminho === "/cotacoes") return cotacoes(req, cors);
     if (req.method === "POST" && (caminho === "/avisos" || caminho === "/avisos/teste")) return avisos(req, env, caminho, json);
+    if (req.method === "POST" && caminho === "/carteira") return rotaCarteira(req, env, json);
     if (req.method !== "POST" || caminho !== "/perguntar") return json({ erro: "Não encontrado." }, 404);
     if (!env.GEMINI_API_KEY) return json({ erro: "Assistente ainda não configurado." }, 503);
 

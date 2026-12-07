@@ -18,8 +18,11 @@ const dataBR = s => { const [y, m, d] = s.split("-"); return `${d}/${m}/${y}`; }
 let ATIVOS = {}, PROV = {}, POS = [], charts = {};
 
 function ler() { try { const v = JSON.parse(localStorage.getItem(CHAVE) || "[]"); return Array.isArray(v) ? v.filter(p => p && R.idOk(p.t) && p.q > 0) : []; } catch (e) { return []; } }
-function gravar() { try { localStorage.setItem(CHAVE, JSON.stringify(POS)); } catch (e) { aviso("Não foi possível salvar neste navegador (modo anônimo?). Use Exportar para guardar a carteira."); } }
+function gravar() { try { localStorage.setItem(CHAVE, JSON.stringify(POS)); window.dispatchEvent(new Event("radar-carteira-mudou")); } catch (e) { aviso("Não foi possível salvar neste navegador (modo anônimo?). Use Exportar para guardar a carteira."); } }
 function aviso(t) { $("aviso").textContent = t; $("aviso").hidden = !t; }
+
+// a carteira mudou no Telegram (sincronia.js gravou no navegador): relê e redesenha
+function recarregarCarteira() { POS = ler(); desenhar(); if (typeof Operacoes !== "undefined") Operacoes.recarregar(); }
 
 async function main() {
   const [dados, fiis, etfs, bdrs, prov] = await Promise.all([
@@ -45,6 +48,7 @@ async function main() {
   document.addEventListener("radar:dy-alvo", desenhar);
   desenhar();
   if ((typeof Operacoes !== "undefined")) Operacoes.iniciar();
+  if (typeof Sincronia !== "undefined") Sincronia.iniciar();
   configurarAssistente();
   // cotações ao vivo dos ativos da carteira (a cada minuto, com a aba visível)
   const vivo = async () => {

@@ -120,6 +120,11 @@
 .ir-bens summary,.ir-regras summary{cursor:pointer;font-weight:600}
 .ir-regras ul{margin:8px 0;padding-left:20px;display:grid;gap:5px}
 .vz{color:var(--muted);font-size:14px}
+.tg-cx.ligado{border:2px solid var(--good)}
+.tg-status{margin:0;font-weight:600}
+.tg-acoes{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.tg-confirma{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--bad);border-radius:10px;font-size:14px}
+.tg-cx details ul{margin:6px 0;padding-left:18px;display:grid;gap:4px}
 </style>
 </head>
 <body>
@@ -172,6 +177,28 @@
     </section>
     <section class="panel"><div class="ph"><h2>De onde vem a renda</h2></div><div id="setores"></div></section>
   </div>
+  <section class="panel tg-cx" id="tg-cx" aria-labelledby="t-tg">
+    <span id="conectar"></span>
+    <div class="ph"><div><h2 id="t-tg">💬 Carteira no Telegram</h2><p class="note">Opcional. Conectada, você vê e muda a carteira pelo bot do Radar B3: "/carteira", "/comprar PETR4 100 38,50", "/vender", "/ir". O que mudar lá aparece aqui, e o contrário também.</p></div></div>
+    <p class="tg-status" id="tg-status" role="status"></p>
+    <div class="tg-acoes">
+      <button type="button" class="btn primary" id="tg-conectar">Conectar ao Telegram</button>
+      <a class="btn" id="tg-link" href="#" target="_blank" rel="noopener noreferrer" hidden>Abrir no Telegram</a>
+      <button type="button" class="sec" id="tg-desligar" hidden>Desconectar</button>
+    </div>
+    <div class="tg-confirma" id="tg-confirma" hidden>
+      <span>Desconectar e apagar a cópia guardada para o Telegram? A carteira continua aqui no navegador.</span>
+      <button type="button" class="sec" id="tg-sim">Sim, desconectar</button><button type="button" class="sec" id="tg-nao">Cancelar</button>
+    </div>
+    <details class="note"><summary>Como funciona e segurança</summary>
+      <ul>
+        <li>Sem conectar, nada sai deste navegador.</li>
+        <li>Conectada, uma cópia (posições, compras, vendas) fica no Cloudflare do Radar B3, ligada só ao seu chat do bot. Ninguém mais lê: nem outros convidados do bot.</li>
+        <li>O site nunca pede senha da B3 nem da corretora.</li>
+        <li>Desconectar apaga a cópia. "Exportar" continua funcionando como backup.</li>
+        <li>Se você usar o site em outro aparelho, conecte nele também: os dois e o bot ficam iguais.</li>
+      </ul></details>
+  </section>
   <section class="panel avisos-cx" id="avisos" aria-labelledby="t-av">
     <div class="ph"><h2 id="t-av">🔔 Avisos de preço</h2><span class="note">Crie avisos no botão "Avisar" da página de cada ativo.</span></div>
     <div id="av-lista"></div>
@@ -229,7 +256,9 @@
 <script src="vendor/chart.umd.js"></script>
 <script src="assistente.js"></script>
 <script src="comum.js"></script>
-<script src="carteira.js"></script>
+<script src="ir-calc.js"></script>
 <script src="operacoes.js"></script>
+<script src="sincronia.js"></script>
+<script src="carteira.js"></script>
 </body>
 </html>

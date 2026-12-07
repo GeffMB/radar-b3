@@ -3,10 +3,14 @@
 // em /tg com um cabeçalho secreto derivado do token; quem conversa primeiro com o bot vira o dono
 // (o chat fica guardado no KV) e o bot ignora qualquer outra pessoa.
 
+import "../docs/ir-calc.js";        // mesmo cálculo de preço médio e IR do site (define globalThis.IRCalc)
+import { lerCarteira, gravarCarteira, confirmarConexao, desconectarChat } from "./carteira.js";
+
 const SITE = "https://geffmb.github.io/radar-b3/";
 const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const nf = (v, d = 2) => v == null || !isFinite(v) ? "—" : v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
 const R$ = v => v == null || !isFinite(v) ? "—" : (v < 0 ? "−" : "") + "R$ " + nf(Math.abs(v), Math.abs(v) < 1 ? 4 : 2);
+const RS2 = v => v == null || !isFinite(v) ? "—" : (v < -0.005 ? "−" : "") + "R$ " + nf(Math.abs(v), 2);
 const pct = (v, d = 1) => v == null || !isFinite(v) ? "—" : nf(v * 100, d) + "%";
 const sinal = (v, d = 2) => v == null || !isFinite(v) ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + nf(Math.abs(v * 100), d) + "%";
 const bilhoes = v => (v < 0 ? "−" : "") + "R$ " + (Math.abs(v) >= 1e9 ? nf(Math.abs(v) / 1e9, 1) + " bi" : nf(Math.abs(v) / 1e6, 0) + " mi");
@@ -226,6 +230,9 @@ export function criarBot(env, ctx, buscarLote) {
 📢 /comunicados BBAS3 — fatos relevantes, avisos e próximo balanço
 🐋 /movimentos BBAS3 — controlador e diretores comprando ou vendendo, e quem passou de 5%
 
+💼 /carteira — sua carteira do site (conecte em Minha carteira → Conectar ao Telegram)
+🛒 /comprar PETR4 100 38,50 · 💵 /vender PETR4 50 42 · 🧾 /ir — imposto do mês
+
 ☀️ /resumo — liga ou desliga o resumo das 8h30
 ⏰ /lembretes — liga ou desliga o aviso 30 min antes de Copom, IPCA, payroll e Fed
 
@@ -257,6 +264,8 @@ Material de estudo, não é recomendação de investimento.`;
 📰 /noticias BBAS3 — últimas notícias (as das seguidas chegam sozinhas)
 📢 /comunicados BBAS3 — fatos relevantes, avisos e próximo balanço (os das seguidas chegam sozinhos)
 🐋 /movimentos BBAS3 — controlador e diretores comprando ou vendendo, e quem passou de 5% (resumo mensal das seguidas chega sozinho)
+💼 /carteira — sua carteira do site (conecte em Minha carteira → Conectar ao Telegram)
+🛒 /comprar PETR4 100 38,50 · 💵 /vender PETR4 50 42 · 🧾 /ir — imposto do mês
 
 🔗 /ligar — código para os avisos do site (botão 🔔 Avisar) chegarem aqui
 👥 /convidar — código para outra pessoa usar o bot · /convidados — lista, avisos e remover
@@ -569,6 +578,107 @@ Material de estudo, não é recomendação de investimento.`;
     return true;
   }
 
+
+  // ---------------------------------------------------------------- carteira conectada ao site
+  const numBR = t => { const s0 = String(t || "").replace(/[R$\s]/g, ""); if (!/^\d[\d.,]*$/.test(s0)) return NaN;
+    const s1 = s0.includes(",") ? s0.replace(/\./g, "").replace(",", ".") : (/^\d{1,3}(\.\d{3})+$/.test(s0) ? s0.replace(/\./g, "") : s0); return parseFloat(s1); };
+  const semCarteira = "💼 Sua carteira ainda não está conectada.\n\nNo site, abra Minha carteira e toque em \"Conectar ao Telegram\":\n" + SITE + "carteira.html#conectar";
+  async function categorias(ts) {
+    const out = {};
+    for (const t of new Set(ts)) { const x = await achar(t).catch(() => null); const c = x?.classe; out[t] = c === "fiis" ? "fii" : c === "etfs" || c === "bdrs" ? "outro" : "acao"; }
+    return out;
+  }
+  async function cmdCarteira(chat, u) {
+    const c = await lerCarteira(KV, chat);
+    if (!c) return semCarteira;
+    const P = c.dados.posicoes || [];
+    if (!P.length) return "💼 Sua carteira está vazia.\nRegistre uma compra: /comprar PETR4 100 38,50";
+    const achados = {}; for (const p of P) achados[p.t] = await achar(p.t).catch(() => null);
+    const q = await precos(P.map(p => achados[p.t]?.sym));
+    const linhas = P.map(p => { const x = achados[p.t], preco = q[x?.sym]?.p || x?.a?.preco || null; return { ...p, preco, custo: p.q * p.pm, valor: preco ? p.q * preco : null }; })
+      .sort((a, b) => (b.valor ?? b.custo) - (a.valor ?? a.custo));
+    const custo = linhas.reduce((s, l) => s + l.custo, 0), valor = linhas.reduce((s, l) => s + (l.valor ?? l.custo), 0);
+    const L = [`💼 Sua carteira (${linhas.length} ${linhas.length === 1 ? "ativo" : "ativos"})`, "",
+      `Valor agora: ${RS2(valor)}`, `Você pagou: ${RS2(custo)}`, `${valor >= custo ? "🟢 Lucro" : "🔴 Prejuízo"}: ${RS2(valor - custo)} (${sinal(custo ? valor / custo - 1 : 0, 1)})`, ""];
+    for (const l of linhas.slice(0, 30)) {
+      const r = l.valor != null && l.custo ? l.valor / l.custo - 1 : null;
+      L.push(`${r == null ? "▫️" : r >= 0 ? "🟢" : "🔴"} ${l.t}: ${nf(l.q, l.q % 1 ? 2 : 0)} × ${R$(l.pm)} → ${l.preco ? R$(l.preco) : "—"}${r != null ? ` (${sinal(r, 1)})` : ""}`);
+    }
+    if (linhas.length > 30) L.push(`… e mais ${linhas.length - 30}. Veja tudo no site.`);
+    L.push("", u.simples ? "Para registrar: \"comprei 100 Petrobras a 38,50\" ou \"vendi 50 PETR4 a 42\"" : "/comprar PETR4 100 38,50 · /vender PETR4 50 42 · /ir", SITE + "carteira.html");
+    return L.join("\n");
+  }
+  // "PETR4 100 38,50 [taxas]" ou "100 PETR4 38,50"
+  function lerOperacao(arg) {
+    const p = String(arg || "").replace(/\b(a|por|de|ações?|acoes?|cotas?|R\$)\b/gi, " ").trim().split(/\s+/).filter(Boolean);
+    const nums = p.filter(x => !isNaN(numBR(x))), nomes = p.filter(x => isNaN(numBR(x)));
+    if (nums.length < 2 || !nomes.length) return null;
+    return { nome: nomes.join(" "), q: numBR(nums[0]), p: numBR(nums[1]), tx: nums[2] != null ? numBR(nums[2]) : 0 };
+  }
+  async function registrarOperacao(chat, u, tipo, arg, confirmado = false) {
+    const c = await lerCarteira(KV, chat);
+    if (!c) return { texto: semCarteira };
+    const op = lerOperacao(arg);
+    if (!op) return { texto: `Exemplo: /${tipo === "C" ? "comprar" : "vender"} PETR4 100 38,50\n(código, quantidade e preço; taxas opcionais no fim)` };
+    const x = await achar(op.nome);
+    if (!x) return { texto: `Não achei "${op.nome}" no Radar B3.` };
+    if (!(op.q > 0) || !(op.p > 0)) return { texto: "Quantidade e preço precisam ser maiores que zero." };
+    const t = x.a.t, hoje = new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10);
+    if (!confirmado) {
+      const id = Math.random().toString(36).slice(2, 8);
+      u.pendOp = { id, tipo, t, q: op.q, p: op.p, tx: op.tx || 0, ate: Date.now() + 10 * 60e3 }; await salvar(u);
+      return { texto: `Confirma ${tipo === "C" ? "a COMPRA" : "a VENDA"}?\n\n${t}: ${nf(op.q, op.q % 1 ? 2 : 0)} × ${R$(op.p)} = ${R$(op.q * op.p)}${op.tx ? `\nTaxas: ${R$(op.tx)}` : ""}\nData: hoje, ${dataBR(hoje)}`,
+        extra: { reply_markup: { inline_keyboard: [[{ text: "✅ Confirmar", callback_data: "opok:" + id }, { text: "❌ Cancelar", callback_data: "opno:" + id }]] } } };
+    }
+    const dados = c.dados, ops = dados.operacoes || [], pos = dados.posicoes || [];
+    if (!ops.some(o => o.t === t)) {           // primeira operação de algo que já estava na carteira: vira saldo inicial (igual ao site)
+      const atual = pos.find(p => p.t === t);
+      if (atual) ops.push({ id: Date.now().toString(36) + "i", d: hoje, t, tipo: "I", q: atual.q, p: atual.pm, tx: 0, ini: true });
+    }
+    ops.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), d: hoje, t, tipo, q: op.q, p: op.p, tx: op.tx || 0 });
+    ops.sort((a, b) => a.d.localeCompare(b.d));
+    const cat = await categorias(ops.map(o => o.t));
+    const { pos: novo, res } = IRCalc.apurar(ops, tt => cat[tt] || "acao");
+    const n = novo[t] || { q: 0, pm: 0 }, i = pos.findIndex(p => p.t === t);
+    if (n.q <= 0) { if (i >= 0) pos.splice(i, 1); } else if (i >= 0) pos[i] = { ...pos[i], q: n.q, pm: n.pm }; else pos.push({ t, q: n.q, pm: n.pm });
+    await gravarCarteira(KV, chat, { ...dados, operacoes: ops, posicoes: pos }, c);
+    const L = [`${tipo === "C" ? "🛒 Compra" : "💵 Venda"} registrada: ${nf(op.q, op.q % 1 ? 2 : 0)} ${t} a ${R$(op.p)}`, ""];
+    L.push(n.q > 0 ? `Agora você tem ${nf(n.q, n.q % 1 ? 2 : 0)} ${t}, preço médio ${R$(n.pm)}.` : `Você zerou ${t}.`);
+    if (tipo === "V") {
+      const r = res.filter(r => r.t === t && r.d === hoje).reduce((s, r) => s + r.lucro, 0);
+      const falta = res.some(r => r.t === t && r.d === hoje && r.falta > 0);
+      L.push(`${r >= 0 ? "🟢 Lucro" : "🔴 Prejuízo"} nesta venda: ${RS2(r)}`);
+      if (falta) L.push("⚠️ A venda é maior que a posição registrada. Confira no site.");
+      L.push("Imposto do mês: /ir");
+    }
+    L.push("", "✅ Já está no site também.");
+    return { texto: L.join("\n") };
+  }
+  async function cmdIR(chat) {
+    const c = await lerCarteira(KV, chat);
+    if (!c) return semCarteira;
+    const ops = c.dados.operacoes || [];
+    if (!ops.some(o => o.tipo === "V")) return "🧾 Nenhuma venda registrada ainda: sem imposto a calcular.\n(Compras e vendas: /comprar e /vender, ou no site.)";
+    const cat = await categorias(ops.map(o => o.t));
+    const catF = t => cat[t] || "acao", ehUnit = t => /11$/.test(t) && catF(t) === "acao";
+    const { res } = IRCalc.apurar(ops, catF), meses = IRCalc.impostoMensal(res, c.dados.cfg || {}, ehUnit);
+    const hoje = new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10), mesAtual = hoje.slice(0, 7), ano = hoje.slice(0, 4);
+    const m = meses.find(x => x.mes === mesAtual), doAno = meses.filter(x => x.mes.startsWith(ano)), ult = meses[meses.length - 1];
+    const pend = meses.filter(x => x.darf > 0 && x.vence >= hoje);
+    const L = [`🧾 Imposto de Renda (estimativa) — ${MESES[+mesAtual.slice(5) - 1]}/${ano.slice(2)}`, ""];
+    if (m) {
+      L.push(`Vendas de ações no mês: ${RS2(m.vendasAcoes)}${m.vendasAcoes ? (m.isento ? " (até R$ 20 mil: lucro isento)" : " (acima de R$ 20 mil)") : ""}`);
+      L.push(`Lucro comum: ${RS2(m.comum + m.isentoValor)}${m.isentoValor ? ` (${RS2(m.isentoValor)} isento)` : ""} · day trade: ${RS2(m.lucroDT)} · FIIs: ${RS2(m.lucroFII)}`);
+      L.push(m.darf ? `💰 DARF 6015: ${RS2(m.darf)} até ${dataBR(m.vence)}` : m.acumulado ? `Imposto de ${RS2(m.acumulado)} fica para o mês seguinte (DARF mínimo R$ 10).` : "Sem imposto a pagar neste mês.");
+    } else L.push("Nenhuma venda neste mês.");
+    L.push("", `No ano: lucro realizado ${RS2(doAno.reduce((s, x) => s + x.total, 0))} · imposto ${RS2(doAno.reduce((s, x) => s + x.darf, 0))}`);
+    const prej = ult ? -(ult.prejComum + ult.prejDT + ult.prejFII) : 0;
+    if (prej > 0.005) L.push(`Prejuízo guardado para descontar: ${RS2(prej)}`);
+    for (const x of pend.filter(x => x.mes !== mesAtual)) L.push(`⚠️ DARF pendente de ${MESES[+x.mes.slice(5) - 1]}: ${RS2(x.darf)} até ${dataBR(x.vence)}`);
+    L.push("", "Estimativa com o que foi registrado; confira com a nota da corretora. Detalhes: " + SITE + "carteira.html#ops");
+    return L.join("\n");
+  }
+
   const fonteBal = f => f === "Yahoo" ? "data divulgada" : "estimativa" + (f === "prazo da CVM" ? " pelo prazo da CVM" : f === "Yahoo (estimada)" ? " do Yahoo Finance" : " pela data do ano passado");
   async function lembretesBalanco(u, hoje) {
     const seg = [...new Set((u.seguindo || []).filter(t => /^[A-Z]{4}\d{1,2}$/.test(t)))];
@@ -629,8 +739,8 @@ Material de estudo, não é recomendação de investimento.`;
   }
 
   // ---------------------------------------------------------------- modo simples (linguagem do dia a dia, botões com palavras)
-  const BOTOES = { "📊 Mercado hoje": "mercado", "💰 Boas pagadoras": "barsi", "⭐ Minhas ações": "seguindo", "🗓️ Agenda da semana": "agenda", "🔔 Meus alertas": "alertas", "❓ Como usar": "ajuda" };
-  const TECLADO_SIMPLES = { reply_markup: { keyboard: [["📊 Mercado hoje", "💰 Boas pagadoras"], ["⭐ Minhas ações", "🗓️ Agenda da semana"], ["🔔 Meus alertas", "❓ Como usar"]], resize_keyboard: true, is_persistent: true } };
+  const BOTOES = { "📊 Mercado hoje": "mercado", "💰 Boas pagadoras": "barsi", "⭐ Minhas ações": "seguindo", "🗓️ Agenda da semana": "agenda", "🔔 Meus alertas": "alertas", "❓ Como usar": "ajuda", "💼 Minha carteira": "carteira" };
+  const TECLADO_SIMPLES = { reply_markup: { keyboard: [["📊 Mercado hoje", "💼 Minha carteira"], ["⭐ Minhas ações", "🗓️ Agenda da semana"], ["🔔 Meus alertas", "💰 Boas pagadoras"], ["❓ Como usar"]], resize_keyboard: true, is_persistent: true } };
   const AJUDA_SIMPLES = `👋 Olá! Eu sou o robô do Radar B3.
 
 É só escrever o nome ou o código de uma empresa que eu mostro o preço e se ela paga bons dividendos. Por exemplo:
@@ -644,6 +754,7 @@ Ou toque nos botões aqui embaixo 👇
 ⭐ Minhas ações — as que você acompanha
 🗓️ Agenda da semana — datas importantes da economia
 🔔 Meus alertas — avisos de preço que você criou
+💼 Minha carteira — suas ações e quanto estão valendo (conecte no site, em Minha carteira)
 
 Para acompanhar uma ação, toque em "⭐ Seguir" embaixo do preço dela. Eu aviso sozinho quando ela for pagar dividendo, quando subir ou cair muito e quando sair notícia.
 
@@ -696,6 +807,9 @@ Isto é material de estudo, não é recomendação de compra ou venda.`;
     if ((m = /^NOTICIAS? (?:D[AEO]S? )?(.+)$/.exec(t))) return ["noticias", m[1]];
     if ((m = /^(?:COMUNICADOS?|FATOS? RELEVANTES?|BALANCOS?|RESULTADOS?) (?:D[AEO]S? )?(.+)$/.exec(t))) return ["comunicados", m[1]];
     if ((m = /^(?:MOVIMENTOS?(?: GRANDES?)?|BALEIAS?|INSIDERS?) (?:D[AEO]S? |NA |NO )?(.+)$/.exec(t))) return ["movimentos", m[1]];
+    if ((m = /^(COMPREI|COMPRAR|COMPRA|VENDI|VENDER|VENDA) (.+)$/.exec(t))) return [/^COMPR/.test(m[1]) ? "comprar" : "vender", m[2]];
+    if (/^(MINHA CARTEIRA|CARTEIRA|MEUS INVESTIMENTOS)$/.test(t)) return ["carteira", ""];
+    if (/^(IMPOSTO|IR|MEU IMPOSTO|IMPOSTO DE RENDA)$/.test(t)) return ["ir", ""];
     if ((m = /^(?:DIVIDENDOS?|PROVENTOS?|RENDIMENTOS?) (?:D[AEO]S? )?(.+)$/.exec(t))) return ["proventos", m[1]];
     if ((m = /^(?:AVISAR?|ALERTA|ME AVISE) (?:QUANDO )?(.+)$/.exec(t))) return ["alerta", m[1].replace(/\b(CHEGAR|CHEGAR A|EM|FOR|PARA)\b/g, " ").replace(/\s+/g, " ").trim()];
     if (/^(OI|OLA|BOM DIA|BOA TARDE|BOA NOITE|AJUDA|MENU|INICIO|COMECAR)$/.test(t)) return ["ajuda", ""];
@@ -745,6 +859,7 @@ Isto é material de estudo, não é recomendação de compra ou venda.`;
     if (!dono && !convidado) {
       // desconhecido: só aceita /entrar CÓDIGO (e responde a /start explicando)
       const t = (msg.text || "").trim(), m = /^\/(entrar|start)(?:@\S+)?\s*(.*)$/i.exec(t);
+      if (m && /^cart_/i.test(m[2])) return enviar(chat, "Este bot é privado. Peça um convite ao dono antes de conectar a carteira.");
       if (m && (m[1].toLowerCase() === "entrar" || m[2])) return entrar(chat, msg.from, m[2], est);   // /start CÓDIGO vem do link de convite
       if (m) return enviar(chat, "Este bot é privado. Se você recebeu um convite, envie /entrar seguido do código.");
       return;
@@ -761,6 +876,13 @@ Isto é material de estudo, não é recomendação de compra ou venda.`;
         if (acao === "com") return enviar(chat, await cmdComunicados(tk, u));
         if (acao === "mov") return enviar(chat, await cmdMovimentos(tk, u));
         if (acao === "prov") return enviar(chat, await cmdProventos(tk));
+        if (acao === "opok" || acao === "opno") {
+          const p = u.pendOp; u.pendOp = null; await salvar(u);
+          if (acao === "opno" || !p || p.id !== tk || p.ate < Date.now()) return enviar(chat, acao === "opno" ? "Cancelado. Nada foi registrado." : "Esse pedido expirou. Mande de novo.");
+          const r = await registrarOperacao(chat, u, p.tipo, `${p.t} ${String(p.q).replace(".", ",")} ${String(p.p).replace(".", ",")} ${String(p.tx || 0).replace(".", ",")}`, true);
+          return enviar(chat, r.texto, r.extra || {});
+        }
+        if (acao === "cart") return enviar(chat, await cmdCarteira(chat, u));
         if (acao === "prc") { const x = await achar(tk); if (x) return enviar(chat, u.simples ? await precoSimples(x, u) : await cmdPreco(x.a.t, u), botoesAtivo(x.a.t, u)); }
         if (acao === "av") {
           u.pendente = { acao: "alerta", t: tk, ate: Date.now() + 15 * 60e3 }; await salvar(u);
@@ -775,7 +897,14 @@ Isto é material de estudo, não é recomendação de compra ou venda.`;
       return;
     }
     let txt = (msg.text || "").trim();
-    if (!txt) return;
+    if (!txt) return;          // mensagens de serviço (ex.: aviso de mensagem fixada) não têm texto
+    const mc = /^\/start(?:@\S+)?\s+cart_([a-f0-9]{20})$/i.exec(txt);
+    if (mc) {
+      const r = await confirmarConexao(KV, chat, mc[1]);
+      if (!r.ok) return enviar(chat, "⚠️ Esse link de conexão expirou ou já foi usado. No site, toque de novo em \"Conectar ao Telegram\".");
+      return enviar(chat, `✅ Carteira conectada!${r.jaExistia ? "\n\nVocê já tinha uma carteira ligada a este Telegram: o site vai usar essa." : ` (${r.n} ${r.n === 1 ? "ativo" : "ativos"})`}\n\nO que mudar aqui aparece no site, e o contrário também.\n\n` +
+        (u.simples ? "Toque em 💼 Minha carteira, ou escreva:\n\"comprei 100 Petrobras a 38,50\"\n\"vendi 50 PETR4 a 42\"" : "/carteira — posições e resultado\n/comprar PETR4 100 38,50\n/vender PETR4 50 42\n/ir — imposto do mês\n/desconectar — desliga a conexão"), teclado(u));
+    }
     // resposta a "Qual preço você quer que eu avise?"
     if (u.pendente && u.pendente.ate > Date.now() && /^R?\$?\s*\d[\d.,]*$/.test(txt)) {
       const t = u.pendente.t; u.pendente = null;
@@ -819,6 +948,16 @@ Isto é material de estudo, não é recomendação de compra ou venda.`;
       else if (cmd === "noticias" || cmd === "noticia") resp = await cmdNoticias(arg, u);
       else if (cmd === "comunicados" || cmd === "comunicado" || cmd === "fatos") resp = await cmdComunicados(arg, u);
       else if (cmd === "movimentos" || cmd === "baleias" || cmd === "insiders") resp = await cmdMovimentos(arg, u);
+      else if (cmd === "carteira") resp = await cmdCarteira(chat, u);
+      else if (cmd === "comprar" || cmd === "compra" || cmd === "vender" || cmd === "venda") {
+        const r = await registrarOperacao(chat, u, cmd.startsWith("compr") ? "C" : "V", arg, !u.simples);
+        return enviar(chat, r.texto, r.extra || {});
+      }
+      else if (cmd === "ir" || cmd === "imposto") resp = await cmdIR(chat);
+      else if (cmd === "desconectar") {
+        if (sem(arg).trim() !== "SIM") resp = "Para desligar a carteira do Telegram (a cópia guardada é apagada; no navegador ela continua), envie: /desconectar sim";
+        else resp = (await desconectarChat(KV, chat)) ? "🔌 Carteira desconectada. A cópia guardada foi apagada; no navegador ela continua." : "Não havia carteira conectada.";
+      }
       else if (cmd === "variacao") { const v = parseFloat(String(arg).replace(",", ".").replace("%", "")); if (!(v >= 0 && v <= 50)) resp = `Aviso de variação forte: ${u.variacao ? "±" + u.variacao + "%" : "desligado"}. Para mudar: /variacao 5 (ou /variacao 0 para desligar)`; else { u.variacao = v; await salvar(u); resp = v ? `📈 Aviso quando uma ação seguida subir ou cair ${nf(v, v % 1 ? 1 : 0)}% ou mais no dia (e de novo no dobro disso).` : "Aviso de variação desligado."; } }
       else if (cmd === "deixar") { const xa = await achar(arg).catch(() => null), t = xa ? xa.a.t : sem(arg).replace(/[^A-Z0-9]/g, ""); const antes = u.seguindo.length; u.seguindo = u.seguindo.filter(x => x !== t); await salvar(u); resp = u.seguindo.length < antes ? `Deixou de seguir ${t}.` : `Você não seguia "${arg}". /seguindo mostra a lista.`; }
       else if (cmd === "ligar") resp = await cmdLigar(est);
