@@ -4,7 +4,7 @@ name: Publicar Assistente (Cloudflare)
 on:
   push:
     branches: [main]
-    paths: ["worker/assistente.js", "worker/bot.js", "worker/wrangler.toml"]
+    paths: ["worker/**", "docs/ir-calc.js"]
   workflow_dispatch:
 
 permissions:
