@@ -408,7 +408,7 @@ Material de estudo, não é recomendação de investimento.`;
 
 
   async function cmdMercado() {
-    const itens = [["Ibovespa", "^BVSP", "pts"], ["Dólar", "USDBRL=X", "R$"], ["Euro", "EURBRL=X", "R$"], ["S&P 500", "^GSPC", "pts"], ["Nasdaq", "^IXIC", "pts"], ["Petróleo Brent", "BZ=F", "US$"], ["Ouro", "GC=F", "US$"], ["Bitcoin", "BTC-USD", "US$"]];
+    const itens = [["Ibovespa", "^BVSP", "pts"], ["Dólar", "USDBRL=X", "R$"], ["Euro", "EURBRL=X", "R$"], ["Índice do dólar (DXY)", "DX-Y.NYB", "pts"], ["S&P 500", "^GSPC", "pts"], ["Nasdaq", "^IXIC", "pts"], ["Petróleo Brent", "BZ=F", "US$"], ["Ouro", "GC=F", "US$"], ["Bitcoin", "BTC-USD", "US$"]];
     const q = await precos(itens.map(i => i[1]));
     const L = ["📊 Mercado agora", ""];
     for (const [n, s, u] of itens) { const x = q[s]; if (!x?.p) continue; const v = x.pc ? x.p / x.pc - 1 : null; L.push(`${v == null ? "•" : v >= 0 ? "🟢" : "🔴"} ${n}: ${u === "pts" ? nf(x.p, 0) + " pts" : u + " " + nf(x.p, u === "R$" ? 4 : 2)} (${sinal(v)})`); }

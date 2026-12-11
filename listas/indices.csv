@@ -5,6 +5,7 @@ SMLL;SMLL;Small Caps (SMLL);Brasil;SMLL;SMAL11.SA;pontos
 IDIV;IDIV;Índice Dividendos (IDIV);Brasil;IDIV;DIVO11.SA;pontos
 ^GSPC;SP500;S&P 500;EUA;;;pontos
 ^IXIC;NASDAQ;Nasdaq;EUA;;;pontos
+DX-Y.NYB;DXY;Índice do dólar (DXY · U.S. Dollar Index);EUA;;;pontos
 ^DJI;DOW;Dow Jones;EUA;;;pontos
 ^RUT;RUSSELL;Russell 2000;EUA;;;pontos
 ^VIX;VIX;VIX (medo do mercado);EUA;;;pontos
@@ -17,7 +18,6 @@ IDIV;IDIV;Índice Dividendos (IDIV);Brasil;IDIV;DIVO11.SA;pontos
 000001.SS;SHANGHAI;Shanghai (China);Ásia;;;pontos
 ^MERV;MERVAL;Merval (Argentina);América Latina;;;pontos
 ^MXX;IPC;IPC (México);América Latina;;;pontos
-DX-Y.NYB;DXY;Índice do dólar (DXY);EUA;;;pontos
 ^TNX;US10Y;Juros EUA 10 anos;Juros;;;%
 B3:IBXX;IBXX;IBrX-100;Brasil;IBXX;BRAX11.SA;pontos
 B3:IBXL;IBXL;IBrX-50;Brasil;IBXL;PIBB11.SA;pontos
